@@ -48,6 +48,8 @@ cp .env.example .env   # 再填入實際值
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 可選通知                                                        |
 | `ENABLE_TELEGRAM_NOTIFY`                  | 是否啟用（本機腳本可關）                                        |
 
+寄信用（只放 `.env` 或 GitHub Secrets）：`GMAIL_ADDRESS`、`GMAIL_APP_PASSWORD`（Gmail 應用程式密碼）、`MAIL_TO`；`MAIL_START_DATE` 是啟用日（GitHub 上設為 repository **variable**，沒設定就不寄信）。
+
 GitHub Actions Secrets 需含：帳密、Notion（含 `PCC_NOTION_DATABASE_ID`）、Telegram。`LOGIN_URL` 必填；不再需要 `BASE_URL`。
 
 ## 日常執行
@@ -64,6 +66,11 @@ python -m app.scripts.run_archive --skip-claim   # 略過轉報價（除錯用�
 python -m app.scripts.run_bid_history --dry-run                       # 只列出會處理的案件
 python -m app.scripts.run_bid_history --from 2026-11-23 --to 2026-11-25
 python -m app.scripts.run_bid_history --force                        # 報價時間相同也重做
+
+# 台塑公告信：寄出 Notion 裡還沒寄過的案件（附件解壓後夾帶）
+python -m app.scripts.run_mail_digest --dry-run --out /tmp/mail   # 只組信，不寄、不改 Notion
+python -m app.scripts.run_mail_digest
+python -m app.scripts.run_mail_digest --date 2026/11/27           # 指定公告日重寄（含已寄過）
 
 # 政府財物變賣：今天公告（對齊台塑節奏）
 python -m app.scripts.run_pcc_archive
@@ -82,6 +89,13 @@ python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29 --deadline-to 2
 - **政府財物變賣（表格）**：標案案號、機關名稱、財物名稱、公告日期、截止投標、開標時間、底價金額、變賣標的所在地、聯絡人。
 - **政府財物變賣（side peek）**：案情摘要正文（來源連結 → 機關／財物／日期／底價／所在地／聯絡 → 資格／文件領取／附加說明）。
 
+### 台塑公告信
+
+- FPG 歸檔成功後寄出，只挑公告日不早於啟用日、`寄信時間` 為空的案件；每封寄出後才標記。沒有新案不寄。
+- 附件取自 Notion「附件」欄的原 ZIP，解壓夾帶（TIF 轉 PNG）。任一附件取得失敗，該案本次不寄、不標記，並推 Telegram。
+- 每封原始附件上限 17MB，超過就分信；單一案件超過則不夾帶，改附 Notion 連結。
+- 已寄過的案件之後有更新不會重寄；需要時用 `--date`。
+
 ## 專案結構（重點）
 
 ```
@@ -89,6 +103,7 @@ app/
   scripts/
     run_archive.py                 # 台塑歸檔
     run_pcc_archive.py             # 政府財物變賣歸檔
+    run_mail_digest.py             # 台塑公告信
   services/
     fpg_urls.py                    # FPG 路徑／網域（來自 LOGIN_URL）
     fpg_http_client.py
