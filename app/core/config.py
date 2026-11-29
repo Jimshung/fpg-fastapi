@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     NOTION_VERSION: str = "2022-06-28"
     NOTION_FILE_UPLOAD_VERSION: str = "2026-03-11"
 
+    # 寄信（FPG 公告信）；實際值只放 .env 或 GitHub Secrets
+    GMAIL_ADDRESS: Optional[str] = None
+    GMAIL_APP_PASSWORD: Optional[str] = None
+    MAIL_TO: Optional[str] = None
+    # 啟用日 YYYY-MM-DD：公告日早於此日的案件不寄
+    MAIL_START_DATE: Optional[str] = None
+
 
 @lru_cache()
 def get_settings():

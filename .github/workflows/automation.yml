@@ -46,6 +46,8 @@ jobs:
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+      # 寄信啟用日（repository variable）；沒設定就不寄信
+      MAIL_START_DATE: ${{ vars.MAIL_START_DATE }}
       ENABLE_TELEGRAM_NOTIFY: "true"
       TZ: Asia/Taipei
       ACTIONS_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -137,6 +139,32 @@ jobs:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           disable_web_page_preview: true
           message_file: telegram_digest.txt
+
+      # 公告信：只寄 Notion 裡還沒寄過的案件；沒有新案就不寄。失敗不影響歸檔結果。
+      # 紀錄是公開的：信件與附件只放暫存資料夾，不可上傳成 artifact。
+      - name: 寄送 FPG 公告信
+        id: mail
+        if: steps.archive.outputs.status == 'success' && env.MAIL_START_DATE != ''
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python -m app.scripts.run_mail_digest
+
+      - name: 寄信失敗通知
+        if: steps.mail.outcome == 'failure'
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ FPG 公告信有案件沒寄成（歸檔本身已完成，不受影響）
+            未標記的案件下次執行會再試
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       # 投標紀錄：歷史資料已報價案件 → 報價單截圖存進 Notion。
       # 用機器內建 Chrome（免下載）；步驟自有時限，失敗只推 Telegram，不影響歸檔結果。

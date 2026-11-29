@@ -300,6 +300,7 @@ class NotionArchiveService:
             },
             "首次發現": {"date": {}},
             "最後確認": {"date": {}},
+            "寄信時間": {"date": {}},
             "來源 URL": {"url": {}},
         }
         for name, schema in desired.items():
