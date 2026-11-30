@@ -221,6 +221,8 @@ jobs:
     env:
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       PCC_NOTION_DATABASE_ID: ${{ secrets.PCC_NOTION_DATABASE_ID }}
+      # PCC 公告信啟用日（repository variable）；沒設定就不寄信
+      PCC_MAIL_START_DATE: ${{ vars.PCC_MAIL_START_DATE }}
       PCC_PROXY_URL: ${{ secrets.PCC_PROXY_URL }}
       PCC_PROXY_KEY: ${{ secrets.PCC_PROXY_KEY }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -327,6 +329,32 @@ jobs:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           disable_web_page_preview: true
           message_file: telegram_digest.txt
+
+      # 公告信：只寄還沒寄過的案件；沒有新案就不寄。失敗不影響歸檔結果，也不觸發 PCC 重跑。
+      # 紀錄是公開的：信件內容不可上傳成 artifact。
+      - name: 寄送 PCC 公告信
+        id: mail
+        if: steps.pcc.outputs.status == 'success' && env.PCC_MAIL_START_DATE != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: python -m app.scripts.run_mail_digest --source pcc
+
+      - name: PCC 寄信失敗通知
+        if: steps.mail.outcome == 'failure'
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ PCC 公告信寄送步驟失敗（歸檔本身已完成，不受影響）
+            未標記的案件下次執行會再試
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
       - name: Upload PCC logs
         if: always()

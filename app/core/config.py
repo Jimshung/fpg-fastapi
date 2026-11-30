@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     MAIL_TO: Optional[str] = None
     # 啟用日 YYYY-MM-DD：公告日早於此日的案件不寄
     MAIL_START_DATE: Optional[str] = None
+    # PCC 公告信啟用日（與台塑分開開關）
+    PCC_MAIL_START_DATE: Optional[str] = None
 
 
 @lru_cache()
