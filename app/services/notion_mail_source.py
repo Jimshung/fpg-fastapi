@@ -13,6 +13,7 @@ import aiohttp
 from app.services.mail_digest import MailCase
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_zip_contents import prepare_zip_members
+from app.services.pcc_mail_digest import PccMailCase
 
 SENT_PROPERTY = "寄信時間"
 
@@ -52,9 +53,28 @@ def to_mail_case(page: dict) -> MailCase:
     )
 
 
-def unsent_filter(since: str, *, has_sent_property: bool = True) -> dict:
+def to_pcc_mail_case(page: dict) -> PccMailCase:
+    return PccMailCase(
+        page_id=page["id"],
+        name=prop_text(page, "財物名稱") or prop_text(page, "標案案號"),
+        page_url=page.get("url", ""),
+        source_url=((page.get("properties") or {}).get("來源 URL") or {}).get("url")
+        or "",
+        announce_date=prop_text(page, "公告日期"),
+        deadline=prop_text(page, "截止投標"),
+        open_time=prop_text(page, "開標時間"),
+        reserve_price=prop_text(page, "底價金額"),
+        org_name=prop_text(page, "機關名稱"),
+        location=prop_text(page, "變賣標的所在地"),
+        contact=prop_text(page, "聯絡人"),
+    )
+
+
+def unsent_filter(
+    since: str, *, has_sent_property: bool = True, date_property: str = "公告日"
+) -> dict:
     conditions = [
-        {"property": "公告日", "date": {"on_or_after": since}},
+        {"property": date_property, "date": {"on_or_after": since}},
         {"property": "狀態", "select": {"does_not_equal": "error"}},
     ]
     if has_sent_property:
@@ -62,10 +82,10 @@ def unsent_filter(since: str, *, has_sent_property: bool = True) -> dict:
     return {"and": conditions}
 
 
-def announce_date_filter(day: str) -> dict:
+def announce_date_filter(day: str, *, date_property: str = "公告日") -> dict:
     return {
         "and": [
-            {"property": "公告日", "date": {"equals": day}},
+            {"property": date_property, "date": {"equals": day}},
             {"property": "狀態", "select": {"does_not_equal": "error"}},
         ]
     }

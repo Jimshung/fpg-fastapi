@@ -48,7 +48,7 @@ cp .env.example .env   # 再填入實際值
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | 可選通知                                                        |
 | `ENABLE_TELEGRAM_NOTIFY`                  | 是否啟用（本機腳本可關）                                        |
 
-寄信用（只放 `.env` 或 GitHub Secrets）：`GMAIL_ADDRESS`、`GMAIL_APP_PASSWORD`（Gmail 應用程式密碼）、`MAIL_TO`；`MAIL_START_DATE` 是啟用日（GitHub 上設為 repository **variable**，沒設定就不寄信）。
+寄信用（只放 `.env` 或 GitHub Secrets）：`GMAIL_ADDRESS`、`GMAIL_APP_PASSWORD`（Gmail 應用程式密碼）、`MAIL_TO`；`MAIL_START_DATE`（台塑）與 `PCC_MAIL_START_DATE`（PCC）是啟用日（GitHub 上設為 repository **variable**，沒設定就不寄該來源）。
 
 GitHub Actions Secrets 需含：帳密、Notion（含 `PCC_NOTION_DATABASE_ID`）、Telegram。`LOGIN_URL` 必填；不再需要 `BASE_URL`。
 
@@ -71,6 +71,7 @@ python -m app.scripts.run_bid_history --force                        # 報價時
 python -m app.scripts.run_mail_digest --dry-run --out /tmp/mail   # 只組信，不寄、不改 Notion
 python -m app.scripts.run_mail_digest
 python -m app.scripts.run_mail_digest --date 2026/11/27           # 指定公告日重寄（含已寄過）
+python -m app.scripts.run_mail_digest --source pcc                # PCC 財物變賣公告信
 
 # 政府財物變賣：今天公告（對齊台塑節奏）
 python -m app.scripts.run_pcc_archive
@@ -95,6 +96,12 @@ python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29 --deadline-to 2
 - 附件取自 Notion「附件」欄的原 ZIP，解壓夾帶（TIF 轉 PNG）。任一附件取得失敗，該案本次不寄、不標記，並推 Telegram。
 - 每封原始附件上限 17MB，超過就分信；單一案件超過則不夾帶，改附 Notion 連結。
 - 已寄過的案件之後有更新不會重寄；需要時用 `--date`。
+
+### PCC 公告信
+
+- PCC 歸檔成功後寄出，與台塑分開寄、分開開關；挑件與標記規則相同。
+- 版面：短總覽（截止日＋財物名稱，超過 30 字截短）＋一案一卡。不夾附件，附政府採購網與 Notion 連結；資格與附加說明不放信裡。
+- 底價照欄位原文顯示，可能是單價。
 
 ## 專案結構（重點）
 

@@ -1,4 +1,7 @@
-"""FPG 公告信件：表格版面、分信、附件編碼（不做網路 I/O）。"""
+"""FPG 公告信件：表格版面、分信、附件編碼（不做網路 I/O）。
+
+compose_message 與 announce_label 也供 PCC 公告信使用。
+"""
 from __future__ import annotations
 
 import base64
@@ -252,16 +255,34 @@ def build_message(
     subject = f"【FPG {announce_label(cases)}】{len(cases)} 案公告 {sent_at:%H:%M}"
     if total > 1:
         subject += f"（{index}/{total}）"
+    body_html, body_plain = render(cases, group, index, total)
+    return compose_message(
+        subject,
+        sender=sender,
+        recipient=recipient,
+        body_html=body_html,
+        body_plain=body_plain,
+        files=[path for case in group for path in case.files],
+    )
+
+
+def compose_message(
+    subject: str,
+    *,
+    sender: str,
+    recipient: str,
+    body_html: str,
+    body_plain: str,
+    files: list[Path] | None = None,
+) -> MIMEMultipart:
     message = MIMEMultipart("mixed")
     message["Subject"] = Header(subject, "utf-8")
     message["From"] = sender
     message["To"] = recipient
-    body_html, body_plain = render(cases, group, index, total)
     body = MIMEMultipart("alternative")
     body.attach(MIMEText(body_plain, "plain", "utf-8"))
     body.attach(MIMEText(body_html, "html", "utf-8"))
     message.attach(body)
-    for case in group:
-        for path in case.files:
-            _attach(message, path)
+    for path in files or []:
+        _attach(message, path)
     return message
