@@ -16,6 +16,11 @@ from app.core.config import settings
 from app.models.case_record import CaseRecord
 from app.services.captcha_service import CaptchaService
 from app.services.fpg_history_parser import BidHistoryRow, parse_bid_history
+from app.services.fpg_login import (
+    LoginOutcome,
+    classify_login_response,
+    describe_login_response,
+)
 from app.services.fpg_parser import (
     fill_missing_announce_dates,
     merge_records,
@@ -45,6 +50,10 @@ from app.services.fpg_urls import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 網站沒受理（又回登入頁／看不懂的回應）時，單次 login() 最多送出幾次
+MAX_UNACCEPTED_LOGINS = 2
+UNACCEPTED_COOLDOWN_S = 15
 
 
 @dataclass(frozen=True)
@@ -92,8 +101,12 @@ class FpgHttpClient:
         self._session: Optional[aiohttp.ClientSession] = None
 
     async def __aenter__(self) -> "FpgHttpClient":
+        self._session = self._new_session()
+        return self
+
+    def _new_session(self) -> aiohttp.ClientSession:
         timeout = aiohttp.ClientTimeout(total=120)
-        self._session = aiohttp.ClientSession(
+        return aiohttp.ClientSession(
             cookie_jar=aiohttp.CookieJar(unsafe=True),
             timeout=timeout,
             headers={
@@ -105,7 +118,12 @@ class FpgHttpClient:
                 "Origin": fpg_base_url(),
             },
         )
-        return self
+
+    async def _reset_session(self) -> None:
+        """丟掉 cookie 與連線，下一次登入從全新 session 開始。"""
+        if self._session:
+            await self._session.close()
+        self._session = self._new_session()
 
     async def __aexit__(self, *exc) -> None:
         if self._session:
@@ -130,21 +148,32 @@ class FpgHttpClient:
         async with self.session.post(url, data=data, headers=headers) as resp:
             return await resp.text(errors="replace")
 
+    async def _post_login(self, url: str, data: dict) -> tuple[int, str]:
+        headers = {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Referer": settings.LOGIN_URL,
+        }
+        async with self.session.post(url, data=data, headers=headers) as resp:
+            return resp.status, await resp.text(errors="replace")
+
+    async def _fetch_captcha(self) -> bytes:
+        url = f"{fpg_url(CAPTCHA_PATH)}?rrr={int(time.time() * 1000)}"
+        async with self.session.get(url) as resp:
+            return await resp.read()
+
     async def login(self) -> None:
-        await self._get(settings.LOGIN_URL)
-        captcha_url = fpg_url(CAPTCHA_PATH)
+        login_page = await self._get(settings.LOGIN_URL)
         login_servlet = fpg_url(LOGIN_SERVLET_PATH)
+        unaccepted = 0
         for attempt in range(1, self.login_retries + 1):
-            async with self.session.get(
-                f"{captcha_url}?rrr={int(time.time() * 1000)}"
-            ) as resp:
-                image = await resp.read()
+            image = await self._fetch_captcha()
             code = await self.captcha_service.solve_captcha(image)
             logger.info("登入驗證碼 attempt=%s ocr=%r", attempt, code)
             if not code or code == "error" or len(str(code)) != 4:
                 await asyncio.sleep(1)
                 continue
-            html = await self._post_form(
+            started = time.monotonic()
+            status, html = await self._post_login(
                 login_servlet,
                 {
                     "FROMJSP": "FJ2XXMG01",
@@ -155,20 +184,41 @@ class FpgHttpClient:
                     "passwd": settings.FPG_PASSWORD,
                     "vcode": str(code),
                 },
-                referer=settings.LOGIN_URL,
             )
-            if "驗證碼錯誤" in html:
+            elapsed = time.monotonic() - started
+            outcome = classify_login_response(html, login_page)
+            if outcome is LoginOutcome.SUCCESS:
+                logger.info("FPG 登入成功（回應耗時 %.2fs）", elapsed)
+                return
+            if outcome is LoginOutcome.CAPTCHA:
+                logger.info("網站回應驗證碼錯誤 attempt=%s 耗時=%.2fs", attempt, elapsed)
                 await asyncio.sleep(2)
                 continue
-            if "密碼錯誤" in html or "帳號輸入錯誤" in html or "無此帳號" in html:
+            logger.warning(
+                "登入未成功 attempt=%s 判讀=%s %s",
+                attempt,
+                outcome.value,
+                describe_login_response(
+                    status=status,
+                    elapsed_s=elapsed,
+                    html=html,
+                    login_page=login_page,
+                    secrets=(settings.FPG_USERNAME, settings.FPG_PASSWORD),
+                ),
+            )
+            if outcome is LoginOutcome.CREDENTIALS:
+                # 帳密錯誤不重試，避免帳號被鎖
                 raise RuntimeError(
-                    "FPG 登入失敗：帳號或密碼錯誤（請檢查 FPG_USERNAME / FPG_PASSWORD）"
+                    "FPG 登入失敗：網站回應帳號或密碼錯誤（請檢查 FPG_USERNAME / FPG_PASSWORD）"
                 )
-            if "標售公報" in html or "標案管理" in html:
-                logger.info("FPG 登入成功")
-                return
-            logger.warning("登入回應未辨識成功，繼續重試 attempt=%s", attempt)
-            await asyncio.sleep(2)
+            unaccepted += 1
+            if unaccepted >= MAX_UNACCEPTED_LOGINS or attempt == self.login_retries:
+                raise RuntimeError(
+                    f"FPG 登入未受理，原因不明（送出 {unaccepted} 次，最後判讀={outcome.value}）"
+                )
+            await asyncio.sleep(UNACCEPTED_COOLDOWN_S)
+            await self._reset_session()
+            login_page = await self._get(settings.LOGIN_URL)
         raise RuntimeError("FPG 登入失敗：驗證碼重試耗盡")
 
     async def search_bulletin_by_announce_date(
