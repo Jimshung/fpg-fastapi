@@ -49,6 +49,7 @@ async function unlock(raw){
   const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b2u(G.iv)},key,b2u(G.data));
   const html=new TextDecoder().decode(plain);
+  window.__SITE_KEY=raw; // 內層頁面用同一把金鑰解密附件
   document.open();document.write(html);document.close();
 }
 const $=id=>document.getElementById(id);
