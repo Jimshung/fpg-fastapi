@@ -1,0 +1,57 @@
+"""每日標售網頁的附件：逐檔加密後放進網站（不做網路 I/O）。
+
+網址是公開的，附件只能以密文存在；網頁在使用者按下時才在瀏覽器解密。
+"""
+from __future__ import annotations
+
+import hashlib
+import mimetypes
+from pathlib import Path
+
+from app.services.site_crypto import encrypt_bytes
+
+ATTACH_DAYS = 7  # 只放最近幾天的附件
+MAX_FILE_BYTES = 40 * 1024 * 1024  # 單檔上限（GitHub Pages 單檔 100 MB）
+MAX_TOTAL_BYTES = 600 * 1024 * 1024  # 全部上限（GitHub Pages 網站 1 GB）
+
+
+def display_name(case_no: str, filename: str) -> str:
+    """去掉信件用的案號前綴：02-XXXX_圖面.pdf → 圖面.pdf。"""
+    prefix = f"{case_no}_"
+    return filename[len(prefix):] if filename.startswith(prefix) else filename
+
+
+def mime_of(name: str) -> str:
+    return mimetypes.guess_type(name)[0] or "application/octet-stream"
+
+
+def encrypted_path(case_id: str, index: int, name: str) -> str:
+    token = hashlib.sha256(f"{case_id}\0{index}\0{name}".encode()).hexdigest()[:24]
+    return f"f/{token}.bin"
+
+
+def write_encrypted(
+    case_id: str,
+    files: list[Path],
+    key: bytes,
+    out_dir: Path,
+    *,
+    budget: int,
+) -> tuple[list[dict], int]:
+    """加密寫出；回傳 (附件清單, 用掉的位元組)。超過上限的檔案只留名稱與大小。"""
+    entries: list[dict] = []
+    used = 0
+    for index, path in enumerate(files):
+        name = display_name(case_id, path.name)
+        size = path.stat().st_size
+        entry = {"name": name, "size": size, "mime": mime_of(name)}
+        if size > MAX_FILE_BYTES or used + size > budget:
+            entry["big"] = True
+        else:
+            target = out_dir / encrypted_path(case_id, index, name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(encrypt_bytes(key, path.read_bytes()))
+            entry["path"] = encrypted_path(case_id, index, name)
+            used += size
+        entries.append(entry)
+    return entries, used

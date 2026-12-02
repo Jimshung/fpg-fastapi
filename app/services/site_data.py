@@ -42,6 +42,7 @@ def fpg_record(page: dict) -> dict:
     company = prop_text(page, "委託公司")
     return {
         "src": "fpg",
+        "pid": page.get("id", ""),
         "id": prop_text(page, "標售案號"),
         "ann": prop_text(page, "公告日")[:10],
         "due": prop_text(page, "報價截止日")[:10],

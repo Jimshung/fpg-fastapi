@@ -13,15 +13,20 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import shutil
 import sys
-from datetime import datetime
+import tempfile
+from datetime import datetime, timedelta
 from pathlib import Path
+
+import aiohttp
 
 from app.core.config import settings
 from app.services import notion_mail_source as source
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
-from app.services.site_crypto import WeakPasswordError, encrypt_page
+from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
+from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypted
 from app.services.site_data import (
     TAIPEI,
     build_payload,
@@ -61,6 +66,35 @@ async def fetch_pages(service, since: str, date_property: str) -> list[dict]:
         return await source.query_pages(notion, query)
 
 
+async def attach_files(
+    payload: dict, fpg_pages: list[dict], key: bytes, out_dir: Path, today: datetime
+) -> tuple[int, int, int]:
+    """下載、解壓並逐檔加密最近幾天的附件。回傳 (成功案數, 失敗案數, 位元組)。"""
+    cutoff = (today.date() - timedelta(days=ATTACH_DAYS - 1)).isoformat()
+    pages = {p["id"]: p for p in fpg_pages}
+    shutil.rmtree(out_dir / "f", ignore_errors=True)
+    done = failed = used = 0
+    timeout = aiohttp.ClientTimeout(total=180)
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        for record in payload["cases"]:
+            if record["src"] != "fpg" or not record["files"] or record["ann"] < cutoff:
+                continue
+            page = pages.get(record["pid"])
+            try:
+                with tempfile.TemporaryDirectory(prefix="fpg_site_") as tmp:
+                    files = await source.collect_attachments(session, page, Path(tmp))
+                    record["att"], size = write_encrypted(
+                        record["id"], files, key, out_dir, budget=MAX_TOTAL_BYTES - used
+                    )
+                    used += size
+                done += 1
+            except source.AttachmentError:
+                # 訊息不含下載網址；網頁會提示改到 Notion 看
+                record["attErr"] = True
+                failed += 1
+    return done, failed, used
+
+
 async def run(args: argparse.Namespace) -> int:
     if not settings.NOTION_TOKEN or not settings.NOTION_DATABASE_ID:
         logger.error("請設定 NOTION_TOKEN / NOTION_DATABASE_ID")
@@ -78,6 +112,16 @@ async def run(args: argparse.Namespace) -> int:
         logger.warning("未設定 PCC_NOTION_DATABASE_ID，網頁不含政府變賣")
         pcc_pages = []
     payload = build_payload(fpg_pages, pcc_pages, now)
+    out_dir = Path(args.out)
+    if not args.plain:
+        done, failed, used = await attach_files(
+            payload, fpg_pages, derive_key(password), out_dir, now
+        )
+        logger.info(
+            "附件：%s 案已加密、%s 案取得失敗、%.0f MB", done, failed, used / 1048576
+        )
+    for record in payload["cases"]:
+        record.pop("pid", None)
     page = render_site(TEMPLATE.read_text(encoding="utf-8"), payload)
     if not args.plain:
         try:
@@ -85,7 +129,7 @@ async def run(args: argparse.Namespace) -> int:
         except WeakPasswordError as exc:
             logger.error("%s", exc)
             return 2
-    target = write_site(Path(args.out), page)
+    target = write_site(out_dir, page)
     # 只記數量，不記案件內容
     logger.info(
         "已產生網頁（%s）：台塑 %s 案、政府變賣 %s 案、%.0f KB",

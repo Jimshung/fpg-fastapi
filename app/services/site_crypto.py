@@ -44,3 +44,9 @@ def encrypt_page(page_html: str, password: str, gate_template: str) -> str:
     return gate_template.replace(
         GATE_PLACEHOLDER, json.dumps(payload, separators=(",", ":"))
     )
+
+
+def encrypt_bytes(key: bytes, data: bytes) -> bytes:
+    """附件用：回傳 iv(12 bytes) + 密文（含驗證標籤）。每個檔案用新的隨機 iv。"""
+    iv = os.urandom(12)
+    return iv + AESGCM(key).encrypt(iv, data, None)

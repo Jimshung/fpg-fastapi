@@ -79,6 +79,12 @@ td.q{text-align:right;font-family:var(--num);white-space:nowrap}
 th.q{text-align:right}
 h3{font-size:14px;color:var(--muted);font-weight:500;margin:18px 0 6px}
 .note{white-space:pre-line;overflow-wrap:anywhere;margin:0}
+.att{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.att button{width:100%;display:flex;gap:10px;justify-content:space-between;align-items:baseline;text-align:left;background:var(--soft);border:0;border-radius:8px;padding:10px 12px}
+.att .nm{overflow-wrap:anywhere}
+.att .sz{color:var(--muted);font-family:var(--num);font-size:12px;white-space:nowrap}
+.att button:disabled{opacity:.6;cursor:wait}
+.attmsg{color:var(--urgent);font-size:13px;margin:6px 0 0;min-height:1.4em}
 .acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .act{display:block;text-align:center;text-decoration:none;background:var(--accent);color:var(--accent-fg);border-radius:8px;padding:12px;font-weight:700}
 .act.alt{background:var(--soft);color:var(--fg)}
@@ -197,6 +203,42 @@ function card(c){
   s.onclick=()=>{fav.has(key(c))?fav.delete(key(c)):fav.add(key(c));store.set("fav",fav);render()};
   wrap.append(open,s);return wrap;
 }
+const fmtSize=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+async function openAtt(f,btn,msg){
+  const key=window.__SITE_KEY;msg.textContent="";
+  if(!key){msg.textContent="這個版本沒有附件，請到 Notion 看。";return}
+  // 手機瀏覽器只允許在點擊當下開新分頁：先開空白頁，解密完再導過去
+  const preview=/^(application\/pdf|image\/|text\/)/.test(f.mime);
+  const win=preview?window.open("","_blank"):null;
+  const label=btn.querySelector(".nm").textContent;btn.disabled=true;btn.querySelector(".nm").textContent="解密中…";
+  try{
+    const res=await fetch(f.path,{cache:"no-store"});if(!res.ok)throw new Error("fetch");
+    const buf=new Uint8Array(await res.arrayBuffer());
+    const k=await crypto.subtle.importKey("raw",key,"AES-GCM",false,["decrypt"]);
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:buf.slice(0,12)},k,buf.slice(12));
+    const url=URL.createObjectURL(new Blob([plain],{type:f.mime}));
+    if(win){win.location.href=url}
+    else{const a=document.createElement("a");a.href=url;a.download=f.name;document.body.append(a);a.click();a.remove()}
+    setTimeout(()=>URL.revokeObjectURL(url),120000);
+  }catch(e){if(win)win.close();msg.textContent="這個附件開不起來，請改到 Notion 看。"}
+  finally{btn.disabled=false;btn.querySelector(".nm").textContent=label}
+}
+function attachments(c){
+  const out=[];
+  if(c.att&&c.att.length){
+    out.push(el("h3",null,`附件（${c.att.length}）`));
+    const ul=el("ul","att"),msg=el("p","attmsg");
+    c.att.forEach(f=>{
+      const li=el("li"),b=el("button");b.type="button";
+      b.append(el("span","nm",f.name),el("span","sz",fmtSize(f.size)+(f.big?"・太大":"")));
+      if(f.big||!f.path){b.disabled=true;b.title="檔案太大，請到 Notion 看"}else b.onclick=()=>openAtt(f,b,msg);
+      li.append(b);ul.append(li)});
+    out.push(ul,msg);
+  }else if(c.attErr){
+    out.push(el("p","attmsg","附件這次沒有取得成功，請到 Notion 看。"));
+  }
+  return out;
+}
 function link(label,url,alt){
   const href=safeUrl(url);if(!href)return null;
   const a=el("a","act"+(alt?" alt":""),label);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;
@@ -222,6 +264,7 @@ function detail(c){
   for(const [label,text] of [["品質說明",c.quality],["廠商配合事項",c.notes]]){
     if(text){parts.push(el("h3",null,label),el("p","note",text))}
   }
+  if(c.src==="fpg")parts.push(...attachments(c));
   const acts=el("div","acts");
   if(c.src==="pcc"){
     [link("查看政府採購網原始公告",c.source),link("到 Notion 看完整內容",c.url,true)].forEach(a=>a&&acts.append(a));
