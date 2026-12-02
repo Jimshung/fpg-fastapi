@@ -112,14 +112,10 @@ def render_site(template: str, payload: dict) -> str:
     return template.replace(PLACEHOLDER, data)
 
 
-def write_site(out_dir: Path, template: str, payload: dict) -> Path:
+def write_site(out_dir: Path, page_html: str) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "index.html"
-    target.write_text(render_site(template, payload), encoding="utf-8")
-    # Cloudflare Pages：不讓搜尋引擎收錄
-    (out_dir / "_headers").write_text(
-        "/*\n  X-Robots-Tag: noindex, nofollow\n  Cache-Control: no-store\n"
-        "  Referrer-Policy: no-referrer\n",
-        encoding="utf-8",
-    )
+    target.write_text(page_html, encoding="utf-8")
+    # 不讓搜尋引擎收錄；GitHub Pages 與 Cloudflare Pages 都吃得到這個檔
+    (out_dir / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     return target

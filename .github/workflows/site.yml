@@ -1,8 +1,8 @@
-name: 每日標售網頁 (Notion → Cloudflare Pages)
+name: 每日標售網頁 (Notion → GitHub Pages，加密)
 
-# 預設關閉：repository variable SITE_PROJECT（Cloudflare Pages 專案名）有設定才會跑。
-# 網頁內容是真實案件資料：紀錄是公開的，這裡不可印出案件內容或網址，
-# 網頁也不可上傳成 artifact；網站必須先用 Cloudflare Access 設好登入保護。
+# 預設關閉：repository variable SITE_ENABLED 設成 true 才會跑。
+# 網頁內容是真實案件資料（含聯絡人）：發布前一律用 SITE_PASSWORD 加密，
+# 公開網址上只有密文；密碼強度就是安全性。紀錄是公開的，這裡不可印出案件內容。
 on:
   workflow_run:
     workflows: ["FPG / PCC 歸檔 (HTTP → Notion)"]
@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 # 新的部署取代排隊中的舊部署
 concurrency:
@@ -21,11 +23,13 @@ jobs:
   deploy:
     name: 更新標售網頁
     if: >
-      vars.SITE_PROJECT != '' &&
+      vars.SITE_ENABLED == 'true' &&
       (github.event_name == 'workflow_dispatch' ||
        github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    environment:
+      name: github-pages
     env:
       # Settings 啟動仍需要 FPG 帳密欄位（這裡不登入 FPG）
       LOGIN_URL: https://example.invalid/login
@@ -34,6 +38,7 @@ jobs:
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
       PCC_NOTION_DATABASE_ID: ${{ secrets.PCC_NOTION_DATABASE_ID }}
+      SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
       TZ: Asia/Taipei
     steps:
       - uses: actions/checkout@v5
@@ -48,28 +53,19 @@ jobs:
           pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: 產生網頁
+      # 沒有 SITE_PASSWORD 或密碼太短會直接失敗，不會發布未加密的網頁
+      - name: 產生加密網頁
         run: python -m app.scripts.build_site --out site
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: "20"
+      - uses: actions/configure-pages@v5
 
-      - name: 部署到 Cloudflare Pages
-        id: deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SITE_PROJECT: ${{ vars.SITE_PROJECT }}
-        run: |
-          # wrangler 的輸出含網站網址，不放進公開紀錄
-          if ! npx --yes wrangler@4.20.0 pages deploy site \
-              --project-name "$SITE_PROJECT" --branch main --commit-dirty=true \
-              > /dev/null 2>&1; then
-            echo "部署失敗（輸出已隱藏；請在本機用同一個指令查原因）"
-            exit 1
-          fi
-          echo "部署完成"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: 網頁更新失敗通知
         if: failure()

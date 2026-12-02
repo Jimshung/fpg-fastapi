@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>標售日報</title>
+<style>
+:root{--bg:#eef2f1;--card:#fff;--fg:#17211f;--muted:#5a6b67;--line:#d5dedc;--accent:#0f6b5c;--accent-fg:#fff;--bad:#b3401c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101615;--card:#19211f;--fg:#e6eeec;--muted:#9aada8;--line:#2c3936;--accent:#5cc7b0;--accent-fg:#06201b;--bad:#ff9b78;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--fg);
+  font:15px/1.6 -apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  padding:16px max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px))}
+form{width:100%;max-width:340px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:20px;margin:0}
+label{color:var(--muted);font-size:13px}
+input[type=password]{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.row{display:flex;gap:8px;align-items:center;font-size:14px}
+button{font:inherit;background:var(--accent);color:var(--accent-fg);border:0;border-radius:8px;padding:11px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+#msg{min-height:1.5em;margin:0;font-size:13px;color:var(--bad)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="off">
+  <h1>標售日報</h1>
+  <label for="pw">密碼</label>
+  <input id="pw" type="password" autocomplete="current-password" required autofocus>
+  <label class="row"><input id="keep" type="checkbox">在這台裝置記住（共用電腦請不要勾）</label>
+  <button id="go" type="submit">解鎖</button>
+  <p id="msg" role="alert"></p>
+</form>
+<script>
+// 包成函式：解鎖後整頁改寫，內層頁面也宣告了 $ 等名稱，不能和這裡的名稱同在全域
+(()=>{
+const G=/*__GATE_DATA__*/null;
+const KEEP="gate-key-v1";
+const b2u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const u2b=u=>btoa(String.fromCharCode(...u));
+async function bitsFrom(pw){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    {name:"PBKDF2",hash:"SHA-256",salt:b2u(G.salt),iterations:G.iter},base,256));
+}
+async function unlock(raw){
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b2u(G.iv)},key,b2u(G.data));
+  const html=new TextDecoder().decode(plain);
+  document.open();document.write(html);document.close();
+}
+const $=id=>document.getElementById(id);
+$("f").onsubmit=async e=>{
+  e.preventDefault();$("msg").textContent="";$("go").disabled=true;$("go").textContent="解鎖中…";
+  try{
+    const raw=await bitsFrom($("pw").value);
+    if($("keep").checked){try{localStorage.setItem(KEEP,u2b(raw))}catch(_){}}
+    await unlock(raw);
+  }catch(err){
+    $("msg").textContent=crypto&&crypto.subtle?"密碼不對，請再試一次。":"這個瀏覽器不支援解鎖，請改用 https 網址。";
+    $("go").disabled=false;$("go").textContent="解鎖";$("pw").select();
+  }
+};
+// 之前勾過「記住」：直接解鎖；密碼換過就清掉，改回輸入框
+(async()=>{
+  let saved=null;try{saved=localStorage.getItem(KEEP)}catch(_){}
+  if(!saved)return;
+  try{await unlock(b2u(saved))}catch(_){try{localStorage.removeItem(KEEP)}catch(__){}}
+})();
+})();
+</script>
+</body>
+</html>

@@ -105,18 +105,21 @@ python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29 --deadline-to 2
 
 ### 每日標售網頁
 
-把最近 14 天的台塑與政府變賣案件，整理成手機與筆電都能看的單一網頁（案件資料直接內嵌）。
+把最近 14 天的台塑與政府變賣案件，整理成手機與筆電都能看的單一網頁，**用密碼加密後**發布到 GitHub Pages。
 
 ```bash
-python -m app.scripts.build_site   # 輸出到 site/（已加入 .gitignore，內容是真實案件資料）
+python -m app.scripts.build_site          # 需要 SITE_PASSWORD，輸出加密檔到 site/
+python -m app.scripts.build_site --plain  # 不加密，只供本機預覽
 ```
 
-- 版面範本在 `app/site/index.template.html`，資料整理在 `app/services/site_data.py`
-- 網頁含聯絡人與案件內容：**只能放在有登入保護的網站**，不可 commit、不可上傳成 artifact
-- 每日更新由 `.github/workflows/site.yml` 負責：歸檔 workflow 結束後自動重建並部署到 Cloudflare Pages。**預設關閉**，要設定下列項目才會跑：
-  - Cloudflare 建立 Pages 專案，並用 Cloudflare Access 限定你的信箱登入（正式網址與預覽網址都要鎖）
-  - Secrets：`CLOUDFLARE_API_TOKEN`（只給 Pages 編輯權限）、`CLOUDFLARE_ACCOUNT_ID`
-  - Repository variable：`SITE_PROJECT`（Pages 專案名）
+- 版面範本 `app/site/index.template.html`、解鎖頁 `app/site/gate.template.html`；資料整理 `app/services/site_data.py`，加密 `app/services/site_crypto.py`
+- 加密：PBKDF2-HMAC-SHA256（600,000 次）＋ AES-256-GCM，瀏覽器用內建 WebCrypto 解密，沒有外部程式庫
+- 網址是公開的，**任何人都能下載密文並離線猜密碼**：密碼請用 4 個以上隨機詞或 20 字以上，最短強制 12 字元；不要重複使用其他地方的密碼，也不要放進對話或 commit
+- 沒有加密的輸出（`--plain`）含聯絡人：`site/` 已加入 `.gitignore`，不可 commit、不可上傳
+- 每日更新由 `.github/workflows/site.yml` 負責：歸檔 workflow 結束後自動重建並發布。**預設關閉**，要設定：
+  - GitHub 的 Settings → Pages → Source 選 **GitHub Actions**
+  - Secret：`SITE_PASSWORD`；Repository variable：`SITE_ENABLED` = `true`
+- 解鎖頁的「在這台裝置記住」會把由密碼算出的金鑰存在該瀏覽器；共用電腦請不要勾。改密碼後各裝置要重新輸入
 - 收藏與已讀只存在各裝置的瀏覽器，不會同步
 
 ## 專案結構（重點）

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # PCC 公告信啟用日（與台塑分開開關）
     PCC_MAIL_START_DATE: Optional[str] = None
 
+    # 每日標售網頁的解鎖密碼（至少 12 字元）；實際值只放 .env 或 GitHub Secrets
+    SITE_PASSWORD: Optional[str] = None
+
 
 @lru_cache()
 def get_settings():

@@ -97,8 +97,7 @@ def test_template_needs_exactly_one_placeholder():
         render_site("<p>no data</p>", {})
 
 
-def test_write_site_adds_private_headers(tmp_path):
-    target = write_site(tmp_path / "out", TEMPLATE, build_payload([fpg_page()], [], NOW))
-    assert target.read_text(encoding="utf-8").startswith("<!doctype html>")
-    headers = (tmp_path / "out" / "_headers").read_text(encoding="utf-8")
-    assert "noindex" in headers and "no-store" in headers
+def test_write_site_writes_page_and_robots(tmp_path):
+    target = write_site(tmp_path / "out", "<p>x</p>")
+    assert target.read_text(encoding="utf-8") == "<p>x</p>"
+    assert "Disallow: /" in (tmp_path / "out" / "robots.txt").read_text(encoding="utf-8")
