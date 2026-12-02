@@ -103,6 +103,25 @@ python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29 --deadline-to 2
 - 版面：短總覽（截止日＋財物名稱，超過 30 字截短）＋一案一卡。不夾附件，附政府採購網與 Notion 連結；資格與附加說明不放信裡。
 - 底價照欄位原文顯示，可能是單價。
 
+### 每日標售網頁
+
+把最近 14 天的台塑與政府變賣案件，整理成手機與筆電都能看的單一網頁，**用密碼加密後**發布到 GitHub Pages。
+
+```bash
+python -m app.scripts.build_site          # 需要 SITE_PASSWORD，輸出加密檔到 site/
+python -m app.scripts.build_site --plain  # 不加密，只供本機預覽
+```
+
+- 版面範本 `app/site/index.template.html`、解鎖頁 `app/site/gate.template.html`；資料整理 `app/services/site_data.py`，加密 `app/services/site_crypto.py`
+- 加密：PBKDF2-HMAC-SHA256（600,000 次）＋ AES-256-GCM，瀏覽器用內建 WebCrypto 解密，沒有外部程式庫
+- 網址是公開的，**任何人都能下載密文並離線猜密碼**：密碼請用 4 個以上隨機詞或 20 字以上，最短強制 12 字元；不要重複使用其他地方的密碼，也不要放進對話或 commit
+- 沒有加密的輸出（`--plain`）含聯絡人：`site/` 已加入 `.gitignore`，不可 commit、不可上傳
+- 每日更新由 `.github/workflows/site.yml` 負責：歸檔 workflow 結束後自動重建並發布。**預設關閉**，要設定：
+  - GitHub 的 Settings → Pages → Source 選 **GitHub Actions**
+  - Secret：`SITE_PASSWORD`；Repository variable：`SITE_ENABLED` = `true`
+- 解鎖頁的「在這台裝置記住」會把由密碼算出的金鑰存在該瀏覽器；共用電腦請不要勾。改密碼後各裝置要重新輸入
+- 收藏與已讀只存在各裝置的瀏覽器，不會同步
+
 ## 專案結構（重點）
 
 ```

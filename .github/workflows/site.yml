@@ -1,0 +1,80 @@
+name: 每日標售網頁 (Notion → GitHub Pages，加密)
+
+# 預設關閉：repository variable SITE_ENABLED 設成 true 才會跑。
+# 網頁內容是真實案件資料（含聯絡人）：發布前一律用 SITE_PASSWORD 加密，
+# 公開網址上只有密文；密碼強度就是安全性。紀錄是公開的，這裡不可印出案件內容。
+on:
+  workflow_run:
+    workflows: ["FPG / PCC 歸檔 (HTTP → Notion)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 新的部署取代排隊中的舊部署
+concurrency:
+  group: site-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: 更新標售網頁
+    if: >
+      vars.SITE_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       github.event.workflow_run.conclusion != 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+    env:
+      # Settings 啟動仍需要 FPG 帳密欄位（這裡不登入 FPG）
+      LOGIN_URL: https://example.invalid/login
+      FPG_USERNAME: not-used
+      FPG_PASSWORD: not-used
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
+      PCC_NOTION_DATABASE_ID: ${{ secrets.PCC_NOTION_DATABASE_ID }}
+      SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # 沒有 SITE_PASSWORD 或密碼太短會直接失敗，不會發布未加密的網頁
+      - name: 產生加密網頁
+        run: python -m app.scripts.build_site --out site
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+      - name: 網頁更新失敗通知
+        if: failure()
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ 標售網頁沒有更新成功（歸檔本身不受影響）
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

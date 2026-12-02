@@ -1,0 +1,121 @@
+"""每日標售網頁的資料整理（不做網路 I/O）。
+
+輸出是公開 repo 不可保存的真實案件資料，只會寫進 build 出來的網頁。
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from app.services.mail_digest import parse_items
+from app.services.notion_mail_source import prop_text
+from app.services.pcc_mail_digest import split_when
+
+TAIPEI = timezone(timedelta(hours=8))
+WINDOW_DAYS = 14
+PLACEHOLDER = "/*__SITE_DATA__*/null"
+
+_PLACES = (
+    "台北 新北 基隆 桃園 新竹 苗栗 台中 彰化 南投 雲林 嘉義 台南 高雄 屏東 "
+    "宜蘭 花蓮 台東 澎湖 金門 連江"
+).split()
+
+
+def extract_area(*texts: str) -> str:
+    """從地址文字找縣市；找不到回傳「其他」。臺／台視為相同。"""
+    for text in texts:
+        normalized = (text or "").replace("臺", "台")
+        for place in _PLACES:
+            if place in normalized:
+                return place
+    return "其他"
+
+
+def file_count(page: dict) -> int:
+    return len(((page.get("properties") or {}).get("附件") or {}).get("files") or [])
+
+
+def fpg_record(page: dict) -> dict:
+    location = prop_text(page, "提貨地點")
+    company = prop_text(page, "委託公司")
+    return {
+        "src": "fpg",
+        "id": prop_text(page, "標售案號"),
+        "ann": prop_text(page, "公告日")[:10],
+        "due": prop_text(page, "報價截止日")[:10],
+        "type": prop_text(page, "案件類型"),
+        "org": company,
+        # 台塑地點多半只寫廠名，抓不到縣市；篩選改用委託公司
+        "group": company or "未列",
+        "place": location,
+        "pickup": prop_text(page, "提貨期限"),
+        "contact": prop_text(page, "廠區聯絡人"),
+        "items": [list(i) for i in parse_items(prop_text(page, "品名規格/標售數量"))],
+        "quality": prop_text(page, "品質說明"),
+        "notes": prop_text(page, "廠商配合事項"),
+        "files": file_count(page),
+        "url": page.get("url", ""),
+    }
+
+
+def pcc_record(page: dict) -> dict:
+    props = page.get("properties") or {}
+    place = prop_text(page, "變賣標的所在地")
+    org = prop_text(page, "機關名稱")
+    due, due_time = split_when(prop_text(page, "截止投標"))
+    open_day, open_time = split_when(prop_text(page, "開標時間"))
+    return {
+        "src": "pcc",
+        "id": prop_text(page, "標案案號"),
+        "name": prop_text(page, "財物名稱") or prop_text(page, "標案案號"),
+        "ann": prop_text(page, "公告日期")[:10],
+        "due": due,
+        "dueTime": due_time,
+        "open": f"{open_day} {open_time}".strip(),
+        "price": prop_text(page, "底價金額"),
+        "org": org,
+        "group": extract_area(place, org),
+        "place": place,
+        "contact": prop_text(page, "聯絡人"),
+        "url": page.get("url", ""),
+        "source": (props.get("來源 URL") or {}).get("url") or "",
+    }
+
+
+def window_start(today: datetime, days: int = WINDOW_DAYS) -> str:
+    return (today.date() - timedelta(days=days - 1)).isoformat()
+
+
+def build_payload(
+    fpg_pages: list[dict], pcc_pages: list[dict], now: datetime
+) -> dict:
+    now = now.astimezone(TAIPEI)
+    records = [fpg_record(p) for p in fpg_pages] + [pcc_record(p) for p in pcc_pages]
+    records = [r for r in records if r["id"] and r["ann"]]
+    records.sort(key=lambda r: (r["ann"], r["due"], r["id"]))
+    return {
+        "generatedAt": now.isoformat("T", "minutes"),
+        "windowDays": WINDOW_DAYS,
+        "cases": records,
+    }
+
+
+def render_site(template: str, payload: dict) -> str:
+    if template.count(PLACEHOLDER) != 1:
+        raise ValueError("網頁範本缺少資料佔位符")
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    # 避免資料裡的 </script> 或 HTML 註解提早結束區塊
+    for raw, safe in (("<", "\\u003c"), (" ", "\\u2028"), (" ", "\\u2029")):
+        data = data.replace(raw, safe)
+    return template.replace(PLACEHOLDER, data)
+
+
+def write_site(out_dir: Path, page_html: str) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "index.html"
+    target.write_text(page_html, encoding="utf-8")
+    # 不讓搜尋引擎收錄；GitHub Pages 與 Cloudflare Pages 都吃得到這個檔
+    (out_dir / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
+    return target
