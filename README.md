@@ -103,6 +103,22 @@ python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29 --deadline-to 2
 - 版面：短總覽（截止日＋財物名稱，超過 30 字截短）＋一案一卡。不夾附件，附政府採購網與 Notion 連結；資格與附加說明不放信裡。
 - 底價照欄位原文顯示，可能是單價。
 
+### 每日標售網頁
+
+把最近 14 天的台塑與政府變賣案件，整理成手機與筆電都能看的單一網頁（案件資料直接內嵌）。
+
+```bash
+python -m app.scripts.build_site   # 輸出到 site/（已加入 .gitignore，內容是真實案件資料）
+```
+
+- 版面範本在 `app/site/index.template.html`，資料整理在 `app/services/site_data.py`
+- 網頁含聯絡人與案件內容：**只能放在有登入保護的網站**，不可 commit、不可上傳成 artifact
+- 每日更新由 `.github/workflows/site.yml` 負責：歸檔 workflow 結束後自動重建並部署到 Cloudflare Pages。**預設關閉**，要設定下列項目才會跑：
+  - Cloudflare 建立 Pages 專案，並用 Cloudflare Access 限定你的信箱登入（正式網址與預覽網址都要鎖）
+  - Secrets：`CLOUDFLARE_API_TOKEN`（只給 Pages 編輯權限）、`CLOUDFLARE_ACCOUNT_ID`
+  - Repository variable：`SITE_PROJECT`（Pages 專案名）
+- 收藏與已讀只存在各裝置的瀏覽器，不會同步
+
 ## 專案結構（重點）
 
 ```
