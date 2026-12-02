@@ -1,0 +1,44 @@
+name: 清理寄件備份舊公告信
+
+# 預設關閉：repository variable MAIL_CLEANUP_DAYS 設成數字（例如 90）才會跑。
+# 只把「寄給 MAIL_TO、主旨以【FPG／【PCC 開頭」且超過天數的信移到垃圾桶
+# （Gmail 保留 30 天可救回）。手動執行預設只預覽，勾選 delete 才會動手。
+# 紀錄是公開的：只印封數。
+on:
+  schedule:
+    - cron: "17 19 * * 0" # 每週一 03:17（台北）
+  workflow_dispatch:
+    inputs:
+      delete:
+        description: "真的移到垃圾桶（不勾只預覽）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    if: vars.MAIL_CLEANUP_DAYS != '' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: 清理
+        env:
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          FPG_USERNAME: unused
+          FPG_PASSWORD: unused
+          LOGIN_URL: https://example.invalid/login
+          DAYS: ${{ vars.MAIL_CLEANUP_DAYS || '90' }}
+          DO_DELETE: ${{ github.event_name == 'schedule' || inputs.delete }}
+        run: |
+          if [ "$DO_DELETE" = "true" ]; then FLAG=--delete; else FLAG=; fi
+          python -m app.scripts.clean_sent_mail --days "$DAYS" $FLAG

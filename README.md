@@ -159,3 +159,11 @@ tests/
 - Telegram action 鎖 **v1.1.1**（commit sha），以 `message_file` 發送
 - PCC job 使用 `--skip-notion-view`（避免每次改 view）；本機完整跑可省略該旗標以調整桌面／月 view
 - Secrets 需含 `PCC_NOTION_DATABASE_ID`、`LOGIN_URL`、`FPG_USERNAME`、`FPG_PASSWORD`（勿再依賴 `BASE_URL`／系統 `USERNAME`）
+
+## 寄件備份清理
+
+每封公告信都留在 Gmail 寄件備份（FPG 含附件，一年約 4–5 GB）。`mail-cleanup.yml` 每週一把超過天數、主旨以【FPG／【PCC 開頭、寄給 `MAIL_TO` 的信移到垃圾桶（30 天內可救回）。
+
+- 預設關閉：設定 repository variable `MAIL_CLEANUP_DAYS`（例如 `90`）才會排程執行。
+- 手動執行（Actions → 清理寄件備份舊公告信）預設只預覽，勾選 delete 才會動手。
+- 本機：`python -m app.scripts.clean_sent_mail [--days 90] [--delete]`；不加 `--delete` 只印封數。
