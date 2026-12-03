@@ -152,6 +152,8 @@ const st={src:"fpg",day:TODAY,q:"",area:"",soon:false,fav:false,today:true,sel:n
 const firstDay=src=>days.find(d=>CASES.some(c=>c.src===src&&c.ann===d))||TODAY;
 st.day=firstDay("fpg");
 
+// 今日截止：有公報資料時以公報為準，否則用歸檔的截止日
+const isDue=c=>DATA&&DATA.today&&c.src==="fpg"?DATA.today.includes(c.id):c.due===TODAY;
 const title=c=>c.src==="pcc"?c.name:(c.items[0]?c.items[0][0]+(c.items.length>1?`（共 ${c.items.length} 項）`:""):c.id);
 const subtitle=c=>[c.src==="pcc"&&c.group!=="其他"?c.group:"",c.org].filter(Boolean).join("｜");
 function duePill(c){
@@ -164,7 +166,7 @@ function duePill(c){
 function visible(){
   const q=st.q.trim().toLowerCase();
   return CASES.filter(c=>c.src===st.src
-    &&(st.fav?fav.has(key(c)):st.today?c.due===TODAY:c.ann===st.day)
+    &&(st.fav?fav.has(key(c)):st.today?isDue(c):c.ann===st.day)
     &&(!st.area||c.group===st.area)
     &&(!st.soon||(left(c.due)!==null&&left(c.due)>=0&&left(c.due)<=3))
     &&(!q||[c.id,c.org,c.name||"",c.place,...(c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
@@ -174,7 +176,7 @@ function render(){
   document.querySelectorAll("[data-src]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===st.src));
   $("soon").setAttribute("aria-pressed",st.soon);$("fav").setAttribute("aria-pressed",st.fav);
   $("stamp").textContent=DATA&&DATA.generatedAt?"更新 "+DATA.generatedAt.replace("T"," ").slice(5,16):"";
-  const dueN=CASES.filter(c=>c.src===st.src&&c.due===TODAY).length;
+  const dueN=CASES.filter(c=>c.src===st.src&&isDue(c)).length;
   const tb=el("button","day"+(dueN?"":" zero"));tb.setAttribute("aria-pressed",!st.fav&&st.today);
   tb.append(el("b",null,"今日截止"),el("small",null,`${md(TODAY)}・${dueN} 案`));
   tb.onclick=()=>{st.today=true;st.fav=false;st.sel=null;render()};
@@ -252,6 +254,7 @@ function detail(c){
   if(!c){box.replaceChildren(el("div","empty","選一個案件看內容"));return}
   const back=el("button","back","← 回清單");back.onclick=()=>{st.sel=null;render()};
   const dl=el("dl"),rows=[["案號",c.id],["公告日",c.ann],["截止",(c.due||"未列")+(c.dueTime?" "+c.dueTime:"")]];
+  if(c.dueNote)rows.push(["截止異動",c.dueNote]);
   if(c.src==="pcc"){
     rows.push(["開標",c.open||"未列"],["底價",c.price||"未列"],["機關",c.org],["地點",c.place],["聯絡人",c.contact]);
   }else{

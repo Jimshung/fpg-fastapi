@@ -22,6 +22,7 @@ from pathlib import Path
 import aiohttp
 
 from app.core.config import settings
+from app.services import fpg_board
 from app.services import notion_mail_source as source
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
@@ -71,13 +72,15 @@ async def attach_files(
 ) -> tuple[int, int, int]:
     """下載、解壓並逐檔加密最近幾天的附件。回傳 (成功案數, 失敗案數, 位元組)。"""
     cutoff = (today.date() - timedelta(days=ATTACH_DAYS - 1)).isoformat()
+    due_today = set(payload.get("today") or [])  # 今日截止的案件不論公告日都帶附件
     pages = {p["id"]: p for p in fpg_pages}
     shutil.rmtree(out_dir / "f", ignore_errors=True)
     done = failed = used = 0
     timeout = aiohttp.ClientTimeout(total=180)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         for record in payload["cases"]:
-            if record["src"] != "fpg" or not record["files"] or record["ann"] < cutoff:
+            recent = record["ann"] >= cutoff or record["id"] in due_today
+            if record["src"] != "fpg" or not record["files"] or not recent:
                 continue
             page = pages.get(record["pid"])
             try:
@@ -112,6 +115,15 @@ async def run(args: argparse.Namespace) -> int:
         logger.warning("未設定 PCC_NOTION_DATABASE_ID，網頁不含政府變賣")
         pcc_pages = []
     payload = build_payload(fpg_pages, pcc_pages, now)
+    # 今日截止以台塑公報頁為準；抓不到時退回歸檔的截止日，不讓整個網頁失敗
+    try:
+        rows = await asyncio.to_thread(lambda: fpg_board.parse_board(fpg_board.fetch_html()))
+        if not rows:
+            raise ValueError("公報頁解析不到案件")
+        due_n = fpg_board.apply_board(payload, rows, now.date().isoformat())
+        logger.info("公報：台灣案 %s 件，今日截止 %s 案", len(rows), due_n)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("公報頁取得失敗，今日截止改用歸檔資料：%s", type(exc).__name__)
     out_dir = Path(args.out)
     if not args.plain:
         done, failed, used = await attach_files(

@@ -167,3 +167,7 @@ tests/
 - 預設關閉：設定 repository variable `MAIL_CLEANUP_DAYS`（例如 `90`）才會排程執行。
 - 手動執行（Actions → 清理寄件備份舊公告信）預設只預覽，勾選 delete 才會動手。
 - 本機：`python -m app.scripts.clean_sent_mail [--days 90] [--delete]`；不加 `--delete` 只印封數。
+
+## 今日截止（台塑公報）
+
+網頁的「今日截止」不使用歸檔時記下的截止日，而是每次建置時讀台塑公開的「公報查詢」頁，以公報上的報價截止日為準（避免截止日被提早或延後而漏看），並補上 Notion 視窗外的長期案件。只保留台灣案（沿用 `taiwan_case_filter` 的案號／電話判斷）。`site.yml` 每天 08:30 與 14:30（台北）自動重建；公報頁抓不到時退回歸檔資料，不會讓部署失敗。

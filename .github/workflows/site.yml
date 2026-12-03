@@ -7,6 +7,10 @@ on:
   workflow_run:
     workflows: ["FPG / PCC 歸檔 (HTTP → Notion)"]
     types: [completed]
+  # 每天 08:30、14:30（台北）重抓台塑公報頁，今日截止以公報上的報價截止日為準
+  schedule:
+    - cron: "30 0 * * *"
+    - cron: "30 6 * * *"
   workflow_dispatch:
 
 permissions:
