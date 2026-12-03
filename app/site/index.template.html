@@ -147,7 +147,7 @@ const days=[];
 for(let i=0;i<(DATA&&DATA.windowDays||14);i++){
   const d=new Date(Date.parse(TODAY+"T00:00:00Z")-i*864e5).toISOString().slice(0,10);days.push(d);
 }
-const st={src:"fpg",day:TODAY,q:"",area:"",soon:false,fav:false,sel:null};
+const st={src:"fpg",day:TODAY,q:"",area:"",soon:false,fav:false,today:true,sel:null};
 // 預設停在最近有案件的日子，避免一打開就是空的
 const firstDay=src=>days.find(d=>CASES.some(c=>c.src===src&&c.ann===d))||TODAY;
 st.day=firstDay("fpg");
@@ -164,25 +164,29 @@ function duePill(c){
 function visible(){
   const q=st.q.trim().toLowerCase();
   return CASES.filter(c=>c.src===st.src
-    &&(st.fav?fav.has(key(c)):c.ann===st.day)
+    &&(st.fav?fav.has(key(c)):st.today?c.due===TODAY:c.ann===st.day)
     &&(!st.area||c.group===st.area)
     &&(!st.soon||(left(c.due)!==null&&left(c.due)>=0&&left(c.due)<=3))
     &&(!q||[c.id,c.org,c.name||"",c.place,...(c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
-    .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||a.id.localeCompare(b.id));
+    .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.dueTime||"").localeCompare(b.dueTime||"")||a.id.localeCompare(b.id));
 }
 function render(){
   document.querySelectorAll("[data-src]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===st.src));
   $("soon").setAttribute("aria-pressed",st.soon);$("fav").setAttribute("aria-pressed",st.fav);
   $("stamp").textContent=DATA&&DATA.generatedAt?"更新 "+DATA.generatedAt.replace("T"," ").slice(5,16):"";
-  $("days").replaceChildren(...days.map(d=>{
+  const dueN=CASES.filter(c=>c.src===st.src&&c.due===TODAY).length;
+  const tb=el("button","day"+(dueN?"":" zero"));tb.setAttribute("aria-pressed",!st.fav&&st.today);
+  tb.append(el("b",null,"今日截止"),el("small",null,`${md(TODAY)}・${dueN} 案`));
+  tb.onclick=()=>{st.today=true;st.fav=false;st.sel=null;render()};
+  $("days").replaceChildren(tb,...days.map(d=>{
     const n=CASES.filter(c=>c.src===st.src&&c.ann===d).length;
-    const b=el("button","day"+(n?"":" zero"));b.setAttribute("aria-pressed",!st.fav&&d===st.day);
+    const b=el("button","day"+(n?"":" zero"));b.setAttribute("aria-pressed",!st.fav&&!st.today&&d===st.day);
     b.append(el("b",null,md(d)),el("small",null,`${d===TODAY?"今天":weekOf(d)}・${n} 案`));
-    b.onclick=()=>{st.day=d;st.fav=false;st.sel=null;render()};return b}));
+    b.onclick=()=>{st.day=d;st.today=false;st.fav=false;st.sel=null;render()};return b}));
   const areas=[...new Set(CASES.filter(c=>c.src===st.src).map(c=>c.group))].sort();
   $("area").replaceChildren(new Option(st.src==="pcc"?"全部地區":"全部公司",""),...areas.map(a=>new Option(a,a)));$("area").value=st.area;
   const rows=visible();
-  $("count").textContent=`${st.fav?"收藏的案件（不分日期）":md(st.day)+" 公告"}　${rows.length} 案，依截止日排序`;
+  $("count").textContent=`${st.fav?"收藏的案件（不分日期）":st.today?md(TODAY)+" 今日截止":md(st.day)+" 公告"}　${rows.length} 案，依截止時間排序`;
   $("list").replaceChildren(...(rows.length?rows.map(card):[el("div","empty",
     CASES.length?"沒有符合的案件，換一天或清除搜尋與篩選看看。":"還沒有資料。歸檔完成後網頁會自動更新。")]));
   const cur=rows.find(c=>key(c)===st.sel)||(wide()?rows[0]:null);
@@ -274,7 +278,7 @@ function detail(c){
   parts.push(acts);box.replaceChildren(...parts);
 }
 document.querySelectorAll("[data-src]").forEach(b=>b.onclick=()=>{
-  st.src=b.dataset.src;st.area="";st.sel=null;st.day=firstDay(st.src);render()});
+  st.src=b.dataset.src;st.area="";st.sel=null;st.day=firstDay(st.src);st.today=st.src==="fpg";render()});
 $("q").oninput=e=>{st.q=e.target.value;st.sel=null;render()};
 $("area").onchange=e=>{st.area=e.target.value;st.sel=null;render()};
 $("soon").onclick=()=>{st.soon=!st.soon;st.sel=null;render()};

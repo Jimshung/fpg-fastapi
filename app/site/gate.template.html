@@ -65,11 +65,14 @@ $("f").onsubmit=async e=>{
   }
 };
 // 之前勾過「記住」：直接解鎖；密碼換過就清掉，改回輸入框
-(async()=>{
+// 要等原頁面載入完才改寫：載入途中 document.write 會讓登入框殘留在新頁面上方
+const auto=async()=>{
   let saved=null;try{saved=localStorage.getItem(KEEP)}catch(_){}
   if(!saved)return;
   try{await unlock(b2u(saved))}catch(_){try{localStorage.removeItem(KEEP)}catch(__){}}
-})();
+};
+if(document.readyState==="complete")setTimeout(auto,0);
+else addEventListener("load",()=>setTimeout(auto,0));
 })();
 </script>
 </body>
