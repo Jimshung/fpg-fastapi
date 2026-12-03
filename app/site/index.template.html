@@ -166,7 +166,7 @@ function duePill(c){
 function visible(){
   const q=st.q.trim().toLowerCase();
   return CASES.filter(c=>c.src===st.src
-    &&(st.fav?fav.has(key(c)):st.today?isDue(c):c.ann===st.day)
+    &&(st.fav?fav.has(key(c)):st.soon?true:st.today?isDue(c):c.ann===st.day)
     &&(!st.area||c.group===st.area)
     &&(!st.soon||(left(c.due)!==null&&left(c.due)>=0&&left(c.due)<=3))
     &&(!q||[c.id,c.org,c.name||"",c.place,...(c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
@@ -177,18 +177,18 @@ function render(){
   $("soon").setAttribute("aria-pressed",st.soon);$("fav").setAttribute("aria-pressed",st.fav);
   $("stamp").textContent=DATA&&DATA.generatedAt?"更新 "+DATA.generatedAt.replace("T"," ").slice(5,16):"";
   const dueN=CASES.filter(c=>c.src===st.src&&isDue(c)).length;
-  const tb=el("button","day"+(dueN?"":" zero"));tb.setAttribute("aria-pressed",!st.fav&&st.today);
+  const tb=el("button","day"+(dueN?"":" zero"));tb.setAttribute("aria-pressed",!st.fav&&!st.soon&&st.today);
   tb.append(el("b",null,"今日截止"),el("small",null,`${md(TODAY)}・${dueN} 案`));
   tb.onclick=()=>{st.today=true;st.fav=false;st.sel=null;render()};
   $("days").replaceChildren(tb,...days.map(d=>{
     const n=CASES.filter(c=>c.src===st.src&&c.ann===d).length;
-    const b=el("button","day"+(n?"":" zero"));b.setAttribute("aria-pressed",!st.fav&&!st.today&&d===st.day);
+    const b=el("button","day"+(n?"":" zero"));b.setAttribute("aria-pressed",!st.fav&&!st.soon&&!st.today&&d===st.day);
     b.append(el("b",null,md(d)),el("small",null,`${d===TODAY?"今天":weekOf(d)}・${n} 案`));
     b.onclick=()=>{st.day=d;st.today=false;st.fav=false;st.sel=null;render()};return b}));
   const areas=[...new Set(CASES.filter(c=>c.src===st.src).map(c=>c.group))].sort();
   $("area").replaceChildren(new Option(st.src==="pcc"?"全部地區":"全部公司",""),...areas.map(a=>new Option(a,a)));$("area").value=st.area;
   const rows=visible();
-  $("count").textContent=`${st.fav?"收藏的案件（不分日期）":st.today?md(TODAY)+" 今日截止":md(st.day)+" 公告"}　${rows.length} 案，依截止時間排序`;
+  $("count").textContent=`${st.fav?"收藏的案件（不分日期）":st.soon?"3 天內截止（不分公告日）":st.today?md(TODAY)+" 今日截止":md(st.day)+" 公告"}　${rows.length} 案，依截止時間排序`;
   $("list").replaceChildren(...(rows.length?rows.map(card):[el("div","empty",
     CASES.length?"沒有符合的案件，換一天或清除搜尋與篩選看看。":"還沒有資料。歸檔完成後網頁會自動更新。")]));
   const cur=rows.find(c=>key(c)===st.sel)||(wide()?rows[0]:null);
