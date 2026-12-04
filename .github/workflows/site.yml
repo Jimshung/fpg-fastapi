@@ -7,10 +7,8 @@ on:
   workflow_run:
     workflows: ["FPG / PCC 歸檔 (HTTP → Notion)"]
     types: [completed]
-  # 週一到週五 08:30、14:30（台北）重抓台塑公報頁，今日截止以公報上的報價截止日為準
-  schedule:
-    - cron: "30 0 * * 1-5"
-    - cron: "30 6 * * 1-5"
+  # 週一到週五 08:30、14:30（台北）由 cron-job.org 呼叫 workflow_dispatch，重抓台塑公報頁。
+  # 不用 GitHub schedule：它常延後數小時，實測 12/04 晚了 9～13 小時。
   workflow_dispatch:
 
 permissions:
