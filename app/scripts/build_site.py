@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import shutil
 import sys
 import tempfile
@@ -24,6 +25,7 @@ import aiohttp
 from app.core.config import settings
 from app.services import fpg_board
 from app.services import notion_mail_source as source
+from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
@@ -31,6 +33,7 @@ from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypte
 from app.services.site_data import (
     TAIPEI,
     build_payload,
+    overview_payload,
     render_site,
     window_start,
     write_site,
@@ -98,6 +101,26 @@ async def attach_files(
     return done, failed, used
 
 
+OVERVIEW_TIMEOUT_S = 600
+RECOMMENDED_PASSWORD_LENGTH = 16
+
+
+async def fetch_overview() -> dict:
+    """登入 FPG 抓標案／競標管理首頁、歷史報價、得標通知。
+
+    驗證碼重試次數壓低，別拖慢整個建置。後兩項失敗只少那一塊，不影響其他。
+    """
+    async with FpgHttpClient(login_retries=6) as client:
+        await client.login()
+        raw = await client.fetch_bid_overview()
+        for key, fetch in (("history", client.fetch_history), ("wins", client.fetch_wins)):
+            try:
+                raw[key] = await fetch()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("%s取得失敗，網頁不顯示：%s", key, type(exc).__name__)
+        return raw
+
+
 async def run(args: argparse.Namespace) -> int:
     if not settings.NOTION_TOKEN or not settings.NOTION_DATABASE_ID:
         logger.error("請設定 NOTION_TOKEN / NOTION_DATABASE_ID")
@@ -106,6 +129,9 @@ async def run(args: argparse.Namespace) -> int:
     if not args.plain and not password:
         logger.error("請設定 SITE_PASSWORD（至少 12 字元）；只在本機預覽可加 --plain")
         return 2
+    if password and len(password) < RECOMMENDED_PASSWORD_LENGTH:
+        # 只警告不擋：擋掉會讓網站停止更新。公開網址上的密文可被離線猜密碼，越長越安全
+        logger.warning("SITE_PASSWORD 不到 %s 字元，建議換成更長的隨機密碼", RECOMMENDED_PASSWORD_LENGTH)
     now = datetime.now(TAIPEI)
     since = window_start(now)
     fpg_pages = await fetch_pages(NotionArchiveService, since, "公告日")
@@ -124,6 +150,13 @@ async def run(args: argparse.Namespace) -> int:
         logger.info("公報：台灣案 %s 件，今日截止 %s 案", len(rows), due_n)
     except Exception as exc:  # noqa: BLE001
         logger.warning("公報頁取得失敗，今日截止改用歸檔資料：%s", type(exc).__name__)
+    # 只有明確開啟才登入 FPG（網頁建置預設不登入）；失敗不影響其他內容
+    if os.environ.get("SITE_FETCH_OVERVIEW") == "true":
+        try:
+            raw = await asyncio.wait_for(fetch_overview(), OVERVIEW_TIMEOUT_S)
+            payload["overview"] = overview_payload(raw, now)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("標案管理首頁統計取得失敗，網頁不顯示：%s", type(exc).__name__)
     out_dir = Path(args.out)
     if not args.plain:
         done, failed, used = await attach_files(

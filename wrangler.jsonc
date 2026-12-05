@@ -1,0 +1,9 @@
+{
+  // 只放靜態網頁（build_site 輸出的 site/），沒有 Worker 程式碼。
+  // 網址 = <name>.<帳號子網域>.workers.dev；用 Cloudflare Access 保護該網址。
+  "name": "daily",
+  "compatibility_date": "2025-01-01",
+  "assets": { "directory": "./site" },
+  // 關掉每次部署產生的預覽網址：那些網址不在 Access 保護範圍內
+  "preview_urls": false
+}

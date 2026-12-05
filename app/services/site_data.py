@@ -85,6 +85,35 @@ def pcc_record(page: dict) -> dict:
     }
 
 
+def _pick(rows: list[dict], keys: tuple[str, ...]) -> list[dict]:
+    return [{f: r[f] for f in keys if f in r} for r in rows]
+
+
+def overview_payload(raw: dict, now: datetime) -> dict:
+    """標案／競標管理、歷史報價、得標通知。不帶供應商代號，只留網頁要顯示的欄位。"""
+    sup_keys = ("name", "unviewed", "viewed", "quoted")
+    case_keys = ("id", "cnt", "ann", "due", "due_time", "place", "state", "state_at", "active", "sup", "col", "quote")
+    out: dict = {}
+    for key in ("gen", "cmp"):
+        if key in raw:
+            out[key] = {
+                "suppliers": _pick(raw[key]["suppliers"], sup_keys),
+                "cases": _pick(raw[key]["cases"], case_keys),
+            }
+    if hist := raw.get("history"):
+        out["history"] = {
+            "from": hist["from"],
+            "to": hist["to"],
+            "quoted": _pick(hist["quoted"], ("id", "cnt", "ann", "due", "due_time", "place", "state_at", "active", "quote")),
+            "missed": _pick(hist["missed"], ("id", "cnt", "ann", "due", "due_time", "place", "viewed", "active")),
+            "missedByMonth": hist["missedByMonth"],
+        }
+    if "wins" in raw:
+        out["wins"] = _pick(raw["wins"], ("ch", "id", "cnt", "date", "seen", "seen_at"))
+    out["at"] = now.astimezone(TAIPEI).isoformat("T", "minutes")
+    return out
+
+
 def window_start(today: datetime, days: int = WINDOW_DAYS) -> str:
     return (today.date() - timedelta(days=days - 1)).isoformat()
 
@@ -118,5 +147,7 @@ def write_site(out_dir: Path, page_html: str) -> Path:
     target = out_dir / "index.html"
     target.write_text(page_html, encoding="utf-8")
     # 不讓搜尋引擎收錄；GitHub Pages 與 Cloudflare Pages 都吃得到這個檔
+    headers = Path(__file__).resolve().parents[1] / "site" / "_headers"
+    (out_dir / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
     (out_dir / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     return target
