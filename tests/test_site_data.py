@@ -164,3 +164,8 @@ def test_gate_login_expires_after_one_hour():
     text_ = (Path("app/site") / "gate.template.html").read_text(encoding="utf-8")
     assert "TTL=3600e3" in text_ and "location.reload()" in text_
     assert "gate-key-v1" in text_  # 舊版永久金鑰會被清掉
+
+
+def test_default_view_skips_empty_today():
+    text_ = (Path("app/site") / "index.template.html").read_text(encoding="utf-8")
+    assert "st.today=hasDueToday();" in text_
