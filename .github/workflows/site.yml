@@ -33,10 +33,11 @@ jobs:
     environment:
       name: github-pages
     env:
-      # Settings 啟動仍需要 FPG 帳密欄位（這裡不登入 FPG）
-      LOGIN_URL: https://example.invalid/login
-      FPG_USERNAME: not-used
-      FPG_PASSWORD: not-used
+      # 登入 FPG 只為了抓「標案管理／競標管理」首頁統計；失敗時網頁照常產生、只是不顯示該區塊
+      SITE_FETCH_OVERVIEW: "true"
+      LOGIN_URL: ${{ secrets.LOGIN_URL }}
+      FPG_USERNAME: ${{ secrets.FPG_USERNAME }}
+      FPG_PASSWORD: ${{ secrets.FPG_PASSWORD }}
       NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
       NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
       PCC_NOTION_DATABASE_ID: ${{ secrets.PCC_NOTION_DATABASE_ID }}
@@ -58,6 +59,15 @@ jobs:
       # 沒有 SITE_PASSWORD 或密碼太短會直接失敗，不會發布未加密的網頁
       - name: 產生加密網頁
         run: python -m app.scripts.build_site --out site
+
+      # 部署到 Cloudflare（Access 保護）。預設關閉：repository variable CLOUDFLARE_DEPLOY 設成 true 才跑。
+      # 先和 GitHub Pages 並行；確認 Cloudflare 能登入、能看，再關掉下面的 GitHub Pages 步驟。
+      - name: 部署到 Cloudflare
+        if: vars.CLOUDFLARE_DEPLOY == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy
 
       - uses: actions/configure-pages@v5
 

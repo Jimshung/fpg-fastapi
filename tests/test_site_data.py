@@ -101,3 +101,66 @@ def test_write_site_writes_page_and_robots(tmp_path):
     target = write_site(tmp_path / "out", "<p>x</p>")
     assert target.read_text(encoding="utf-8") == "<p>x</p>"
     assert "Disallow: /" in (tmp_path / "out" / "robots.txt").read_text(encoding="utf-8")
+
+
+def test_overview_payload_drops_supplier_ids():
+    from datetime import datetime
+
+    from app.services.site_data import TAIPEI, overview_payload
+
+    case = {"id": "05-UT0B44", "cnt": "01", "ann": "2026-12-04", "due": "2026-12-11",
+            "due_time": "23:59:59", "place": "林口廠區", "state": "已檢視",
+            "state_at": "2026-12-04 08:01:45", "active": False, "sup": "台塑採購部", "col": "viewed"}
+    raw = {"gen": {
+        "suppliers": [{"name": "台塑採購部", "blocid": "75708007", "unviewed": 0, "viewed": 125,
+                       "quoted": 1, "codes": {"viewed": "Y"}}],
+        "cases": [{**case, "extra": "x"}],
+    }}
+    out = overview_payload(raw, datetime(2026, 12, 5, 9, 30, tzinfo=TAIPEI))
+    assert out["gen"]["suppliers"] == [{"name": "台塑採購部", "unviewed": 0, "viewed": 125, "quoted": 1}]
+    assert out["gen"]["cases"] == [case]
+    assert out["at"] == "2026-12-05T09:30+08:00"
+
+
+def test_overview_payload_history_and_wins_keep_only_display_fields():
+    from datetime import datetime
+
+    from app.services.site_data import TAIPEI, overview_payload
+
+    raw = {
+        "history": {
+            "from": "2026-06-08", "to": "2026-12-05",
+            "quoted": [{"id": "A-B", "cnt": "01", "ann": "2026-11-01", "due": "2026-11-10", "due_time": "",
+                        "place": "x", "state_at": "t", "active": False, "quote": None, "flag": "S", "expire": "true"}],
+            "missed": [{"id": "C-D", "cnt": "01", "ann": "a", "due": "d", "due_time": "", "place": "p",
+                        "viewed": True, "active": False, "state": "已檢視"}],
+            "missedByMonth": {"2026-11": [5, 4]},
+        },
+        "wins": [{"ch": "gen", "id": "A-B", "cnt": "01", "date": "2026-12-01", "seen": False, "seen_at": "", "sup": "台塑採購部"}],
+    }
+    out = overview_payload(raw, datetime(2026, 12, 5, 9, 30, tzinfo=TAIPEI))
+    assert "flag" not in out["history"]["quoted"][0] and "state" not in out["history"]["missed"][0]
+    assert out["wins"] == [{"ch": "gen", "id": "A-B", "cnt": "01", "date": "2026-12-01", "seen": False, "seen_at": ""}]
+    assert "gen" not in out  # 沒抓到標案管理時不輸出該區塊
+
+
+def test_templates_have_no_external_resources():
+    # 網頁不載入任何外部資源（字體、腳本、樣式）；CSP 也是這樣設的
+    for name in ("index.template.html", "gate.template.html"):
+        html = Path("app/site") / name
+        text_ = html.read_text(encoding="utf-8")
+        assert "fonts.googleapis" not in text_ and "fonts.gstatic" not in text_, name
+        assert not re.search(r"""(?:src|href)=["']https?://""", re.sub(r"<a [^>]*>", "", text_)), name
+
+
+def test_write_site_includes_security_headers(tmp_path):
+    write_site(tmp_path, "<html></html>")
+    headers = (tmp_path / "_headers").read_text(encoding="utf-8")
+    assert "Content-Security-Policy" in headers and "frame-ancestors 'none'" in headers
+    assert "connect-src 'self'" in headers
+
+
+def test_gate_login_expires_after_one_hour():
+    text_ = (Path("app/site") / "gate.template.html").read_text(encoding="utf-8")
+    assert "TTL=3600e3" in text_ and "location.reload()" in text_
+    assert "gate-key-v1" in text_  # 舊版永久金鑰會被清掉

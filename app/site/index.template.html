@@ -6,15 +6,13 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>標售日報</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Roboto+Mono:wght@400;600&display=swap">
 <style>
 :root{
   --bg:#eef2f1; --card:#ffffff; --fg:#17211f; --muted:#5a6b67; --line:#d5dedc;
   --accent:#0f6b5c; --accent-fg:#ffffff; --soft:#e0efeb;
   --urgent:#b3401c; --urgent-bg:#fbe9e2;
-  --sans:"Noto Sans TC",-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
-  --num:"Roboto Mono",ui-monospace,Menlo,monospace;
+  --sans:-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
@@ -22,6 +20,7 @@
   --accent:#5cc7b0; --accent-fg:#06201b; --soft:#1e3630;
   --urgent:#ff9b78; --urgent-bg:#3a2118; color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 var(--sans);
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -88,6 +87,48 @@ h3{font-size:14px;color:var(--muted);font-weight:500;margin:18px 0 6px}
 .acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .act{display:block;text-align:center;text-decoration:none;background:var(--accent);color:var(--accent-fg);border-radius:8px;padding:12px;font-weight:700}
 .act.alt{background:var(--soft);color:var(--fg)}
+.ov{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:4px 0 8px;padding:10px 14px}
+.ov .go{color:var(--accent);font-weight:700;margin-left:auto}
+.ov .row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline}
+.ov span{color:var(--muted);font-size:13px}
+.ov .warn{color:var(--urgent);font-weight:700}
+.sthead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:6px 0 10px}
+.sthead a.back{margin:0;text-decoration:none;color:inherit}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin:0 0 10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.tile h2{font-size:15px;margin:0 0 6px}
+.tile .nums{display:flex;gap:16px;flex-wrap:wrap}
+.tile .nums div{font-size:12px;color:var(--muted)}
+.tile .nums b{display:block;font-family:var(--num);font-size:20px;color:var(--fg)}
+.tile .nums b.warn{color:var(--urgent)}
+.tag{font-size:12px;border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--muted)}
+.tag.act{background:var(--urgent-bg);color:var(--urgent);border-color:transparent}
+.tag.done{background:var(--accent);color:var(--accent-fg);border-color:transparent}
+.item.nolink .open{cursor:default}
+.quote{display:block;margin-top:8px;padding:8px 10px;background:var(--soft);border-radius:8px}
+.qline{display:flex;gap:10px;justify-content:space-between;align-items:baseline;font-size:14px}
+.qline span{overflow-wrap:anywhere}
+.qline b{font-family:var(--num);white-space:nowrap}
+.grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.grp small{color:var(--muted)}
+.tabs{width:fit-content;max-width:100%;overflow-x:auto;margin:0 0 10px}
+.tabs button{white-space:nowrap}
+.alertbar{display:block;text-decoration:none;color:var(--accent-fg);background:var(--accent);border-radius:10px;padding:10px 14px;margin:0 0 10px;font-weight:700}
+.tag.win{background:var(--accent);color:var(--accent-fg);border-color:transparent;font-weight:700}
+.tag.new{background:var(--urgent-bg);color:var(--urgent);border-color:transparent;font-weight:700}
+.tag.wait{color:var(--accent);border-color:var(--accent)}
+.hint{display:block;margin-top:6px;font-size:13px;color:var(--accent)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 12px}
+.kpi{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.kpi b{display:block;font-family:var(--num);font-size:clamp(17px,5.5vw,22px);overflow-wrap:anywhere}
+.kpi small{color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 14px 12px;margin:0 0 12px}
+.panel h3{margin:10px 0 6px}
+.bar{display:inline-block;height:8px;border-radius:4px;background:var(--accent);vertical-align:middle;min-width:2px}
+.bar.b2{background:var(--urgent)}
+td.n{text-align:right;font-family:var(--num);white-space:nowrap}
+body.viewing .ov{display:none}
+@media (min-width:860px){body.viewing .ov{display:block}}
 body.viewing .list,body.viewing .count,body.viewing .tools,body.viewing .days,body.viewing header{display:none}
 body.viewing .detail{display:block}
 @media (min-width:860px){
@@ -102,6 +143,7 @@ body.viewing .detail{display:block}
 </head>
 <body>
 <div class="wrap">
+<div id="home">
   <header>
     <div><h1>標售日報</h1><div class="stamp" id="stamp"></div></div>
     <div class="seg" role="group" aria-label="資料來源">
@@ -109,6 +151,7 @@ body.viewing .detail{display:block}
       <button data-src="pcc">政府變賣</button>
     </div>
   </header>
+  <a class="ov" id="ov" href="#/status" hidden></a>
   <div class="days" id="days" role="group" aria-label="公告日"></div>
   <div class="tools">
     <input id="q" type="search" placeholder="搜尋品名、單位、案號" aria-label="搜尋">
@@ -121,6 +164,43 @@ body.viewing .detail{display:block}
     <div class="list" id="list"></div>
     <article class="detail" id="detail"></article>
   </div>
+</div>
+<div id="status" hidden>
+  <div class="sthead">
+    <a class="back" href="#/">← 回日報</a><h1>標售處理情形</h1><div class="stamp" id="ststamp"></div>
+  </div>
+  <a class="alertbar" id="winalert" href="#/status/win" hidden></a>
+  <div class="seg tabs" id="tabs" role="tablist" aria-label="分頁"></div>
+  <section id="t-open">
+    <div class="tiles" id="tiles"></div>
+    <div class="tools">
+      <input id="sq" type="search" placeholder="搜尋案號、品名、公司、地點" aria-label="搜尋">
+      <select id="ssup" aria-label="供應商"></select>
+    </div>
+    <div class="tools">
+      <div class="grp" id="gch"></div><div class="grp" id="gst"></div><div class="grp" id="gwh"></div>
+      <button class="chip" id="gact">只看主動詢價</button>
+    </div>
+    <p class="count" id="stcount" aria-live="polite"></p>
+    <div class="list" id="stlist"></div>
+  </section>
+  <section id="t-hist" hidden>
+    <div class="tools">
+      <input id="hq" type="search" placeholder="搜尋案號、品名、地點" aria-label="搜尋歷史報價">
+      <select id="hm" aria-label="月份"></select>
+    </div>
+    <div class="tools"><div class="grp" id="hgo"></div></div>
+    <p class="count" id="hcount"></p>
+    <div class="list" id="hlist"></div>
+  </section>
+  <section id="t-win" hidden>
+    <div class="tools"><div class="grp" id="wgs"></div><div class="grp" id="wgp"></div><div class="grp" id="wgc"></div></div>
+    <p class="count" id="wcount"></p>
+    <div class="list" id="wlist"></div>
+    <p class="sub">本站只讀取清單，不會替你開啟通知，所以台塑網上的「未檢視」狀態不會被改動。要看得標明細，請到台塑網「熱訊 → 得標通知」。</p>
+  </section>
+  <section id="t-ana" hidden><div id="ana"></div></section>
+</div>
 </div>
 <script>
 const DATA=/*__SITE_DATA__*/null;
@@ -172,7 +252,31 @@ function visible(){
     &&(!q||[c.id,c.org,c.name||"",c.place,...(c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
     .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.dueTime||"").localeCompare(b.dueTime||"")||a.id.localeCompare(b.id));
 }
+const OV=[["gen","標案管理"],["cmp","競標管理"]];
+const OVD=DATA&&DATA.overview;
+const nowTime=()=>new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).format(new Date());
+// 截止日當天要看時間：已過截止時刻就算已截止
+const expired=r=>{const n=left(r.due);return n===null?false:n<0||(n===0&&!!r.due_time&&r.due_time<=nowTime())};
+const todo=r=>r.col!=="quoted";
+const ovRows=k=>(OVD&&OVD[k]&&OVD[k].cases)||[];
+function overview(){
+  const box=$("ov");
+  box.hidden=!(OVD&&st.src==="fpg");
+  if(box.hidden)return;
+  const parts=[];
+  const head=el("div","row");head.append(el("b",null,"標售處理情形"),el("span","go","查看全部 →"));parts.push(head);
+  const newWins=((OVD&&OVD.wins)||[]).filter(w=>!w.seen&&(Date.parse(TODAY+"T00:00:00Z")-Date.parse(w.date+"T00:00:00Z"))<=90*864e5).length;
+  if(newWins){const l=el("div","row");l.append(el("span","warn",`🏆 近 90 天有 ${newWins} 筆得標通知還沒檢視`));parts.push(l)}
+  OV.forEach(([k,label])=>{
+    const rows=ovRows(k),open=rows.filter(r=>todo(r)&&!expired(r)),quoted=rows.filter(r=>!todo(r)).length;
+    const line=el("div","row");
+    line.append(el("span",null,label),el("span",open.length?"warn":null,`還沒報價且未截止 ${open.length}`),el("span",null,`已報價 ${quoted}`),el("span",null,`其餘已截止 ${rows.length-open.length-quoted}`));
+    parts.push(line);
+  });
+  box.replaceChildren(...parts);
+}
 function render(){
+  overview();
   document.querySelectorAll("[data-src]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.src===st.src));
   $("soon").setAttribute("aria-pressed",st.soon);$("fav").setAttribute("aria-pressed",st.fav);
   $("stamp").textContent=DATA&&DATA.generatedAt?"更新 "+DATA.generatedAt.replace("T"," ").slice(5,16):"";
@@ -286,8 +390,246 @@ $("q").oninput=e=>{st.q=e.target.value;st.sel=null;render()};
 $("area").onchange=e=>{st.area=e.target.value;st.sel=null;render()};
 $("soon").onclick=()=>{st.soon=!st.soon;st.sel=null;render()};
 $("fav").onclick=()=>{st.fav=!st.fav;st.sel=null;render()};
+const ss={tab:"open",ch:"",st:"todo",when:"open",sup:"",q:"",act:false};
+const hs={out:"",month:"",q:""},ws={seen:"all",span:"90",ch:""};
+const byId=new Map(CASES.filter(c=>c.src==="fpg").map(c=>[c.id.toUpperCase(),c]));
+const H=OVD&&OVD.history||null,WINS=(OVD&&OVD.wins)||[],HQ=(H&&H.quoted)||[];
+const up=s=>(s||"").toUpperCase();
+const nk=s=>(s||"").replace(/\s+/g,"").toUpperCase();
+const winBy=new Map();WINS.forEach(w=>{const k=up(w.id);if(!winBy.has(k))winBy.set(k,[]);winBy.get(k).push(w)});
+// 結果：有得標通知＝得標；已截止沒有通知＝未得標；還沒截止＝等開標
+const outcome=q=>winBy.has(up(q.id))?"won":(expired(q)?"lost":"wait");
+const OUT={won:"得標",lost:"未得標",wait:"等開標"};
+const qByDesc=new Map(),qById=new Map();
+HQ.forEach(q=>{
+  qById.set(up(q.id),q);
+  (q.quote?q.quote.items:[]).forEach(i=>{
+    if(!i.price)return;const k=nk(i.desc||i.material);if(!k)return;
+    if(!qByDesc.has(k))qByDesc.set(k,[]);
+    qByDesc.get(k).push({d:i.desc||i.material,p:Number(i.price),unit:i.unit,due:q.due,id:q.id,out:outcome(q),cur:q.quote.currency});
+  });
+});
+qByDesc.forEach(v=>v.sort((a,b)=>b.due.localeCompare(a.due)));
+const fmt=n=>Number(n).toLocaleString("zh-TW",{maximumFractionDigits:2});
+// 進行中的案件若你報過同品名，直接顯示上次報價與結果
+function priceHint(c){
+  if(!c||!c.items)return null;
+  for(const it of c.items){
+    const list=qByDesc.get(nk(it[0]));if(!list)continue;
+    const last=list[0],wins=list.filter(x=>x.out==="won");
+    let t=`你報過 ${list.length} 次，最近 ${last.cur==="TWD"?"NT$ ":""}${fmt(last.p)} / ${last.unit}（${md(last.due)}・${OUT[last.out]}）`;
+    if(wins.length)t+=`；得標價 ${fmt(Math.min(...wins.map(x=>x.p)))}~${fmt(Math.max(...wins.map(x=>x.p)))}`;
+    return t;
+  }
+  return null;
+}
+function seg(box,label,opts,obj,field,after){
+  const nodes=label?[el("small",null,label)]:[];
+  opts.forEach(([v,t])=>{const b=el("button","chip",t);b.setAttribute("aria-pressed",obj[field]===v);
+    b.onclick=()=>{obj[field]=v;after()};nodes.push(b)});
+  box.replaceChildren(...nodes);
+}
+function stRows(){
+  const q=ss.q.trim().toLowerCase();
+  return OV.flatMap(([k,label])=>ovRows(k).map(r=>({...r,ch:k,chLabel:label,c:byId.get(up(r.id))})))
+    .filter(r=>(!ss.ch||r.ch===ss.ch)
+      &&(ss.st==="all"||(ss.st==="todo"?todo(r):!todo(r)))
+      &&(ss.when==="all"||(ss.when==="open"?!expired(r):expired(r)))
+      &&(!ss.sup||r.sup===ss.sup)&&(!ss.act||r.active)
+      &&(!q||[r.id,r.place,r.sup,r.c?r.c.org:"",...(r.c&&r.c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
+    .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.due_time||"").localeCompare(b.due_time||"")||a.id.localeCompare(b.id));
+}
+function stDue(r){
+  const n=left(r.due),p=el("span","due");
+  if(expired(r)){p.textContent="已截止";p.classList.add("past")}
+  else{p.textContent=n===0?"今天截止":`剩 ${n} 天`;if(n<=3)p.classList.add("soon")}
+  return p;
+}
+function openCase(c){
+  st.src="fpg";st.sel=key(c);st.today=false;st.fav=false;st.soon=false;st.q="";st.area="";st.day=c.ann;$("q").value="";
+  read.add(key(c));store.set("read",read);location.hash="#/";
+}
+const money=(q,n)=>(q.currency==="TWD"?"NT$ ":q.currency+" ")+fmt(n);
+const quoteTotal=q=>q.items.every(i=>i.amount!=null)?q.items.reduce((n,i)=>n+i.amount,0):null;
+function quoteBox(q){
+  const box=el("span","quote");
+  q.items.forEach(i=>{
+    const line=el("span","qline");
+    line.append(el("span",null,i.desc||i.material),
+      el("b",null,i.price?`${money(q,i.price)} / ${i.unit} × ${fmt(i.buy_qty)}`:"未報價"));
+    box.append(line);
+  });
+  const t=quoteTotal(q),meta=[];
+  if(t!=null)meta.push(`報價合計 ${money(q,t)}`);
+  if(q.valid_until)meta.push(`報價有效至 ${q.valid_until}`);
+  if(meta.length)box.append(el("span","sub",meta.join("・")));
+  if(q.note)box.append(el("span","sub","報價說明："+q.note));
+  return box;
+}
+function stCard(r){
+  const wrap=el("div","item"+(r.c?"":" nolink")),open=el(r.c?"button":"div","open"),top=el("span","top");
+  top.append(stDue(r),el("span","date",`${md(r.due)} ${r.due_time||""} 截止`),el("span","tag",r.chLabel));
+  if(r.active)top.append(el("span","tag act","主動詢價"));
+  top.append(el("span","tag"+(todo(r)?"":" done"),r.state));
+  const c=r.c,name=c?title(c):r.id;
+  open.append(top,el("span","title",name),
+    el("span","sub",[r.id+"/"+r.cnt,c&&c.org,r.place].filter(Boolean).join("｜")),
+    el("span","sub",`${r.state} ${r.state_at?r.state_at.slice(5,16):""}・公告 ${md(r.ann)}・${r.sup}`+(c?"":"・網站沒有這筆內容")));
+  const hint=todo(r)?priceHint(c):null;
+  if(hint)open.append(el("span","hint","💡 "+hint));
+  if(r.quote)open.append(quoteBox(r.quote));
+  else if(!todo(r))open.append(el("span","sub","沒有取得報價內容，請到台塑網看。"));
+  if(c)open.onclick=()=>openCase(c);
+  wrap.append(open);return wrap;
+}
+function histCard(q){
+  const out=outcome(q),c=byId.get(up(q.id)),wrap=el("div","item"+(c?"":" nolink")),open=el(c?"button":"div","open"),top=el("span","top");
+  top.append(el("span","tag "+(out==="won"?"win":out==="wait"?"wait":""),OUT[out]),el("span","date",`${md(q.due)} 截止`));
+  if(q.active)top.append(el("span","tag act","主動詢價"));
+  const w=winBy.get(up(q.id));
+  if(w)top.append(el("span","tag "+(w.every(x=>x.seen)?"":"new"),w.every(x=>x.seen)?"得標通知已檢視":"得標通知未檢視"));
+  const first=q.quote&&q.quote.items[0];
+  open.append(top,el("span","title",c?title(c):(first?first.desc||first.material:q.id)),
+    el("span","sub",[q.id+"/"+q.cnt,c&&c.org,q.place].filter(Boolean).join("｜")),
+    el("span","sub",`報價 ${q.state_at?q.state_at.slice(5,16):""}・公告 ${md(q.ann)}`+(w?`・得標通知 ${md(w[0].date)}`:"")));
+  open.append(q.quote?quoteBox(q.quote):el("span","sub","沒有取得報價內容，請到台塑網看。"));
+  if(c)open.onclick=()=>openCase(c);
+  wrap.append(open);return wrap;
+}
+function histRows(){
+  const q=hs.q.trim().toLowerCase();
+  return HQ.filter(r=>(!hs.out||outcome(r)===hs.out)&&(!hs.month||r.due.slice(0,7)===hs.month)
+    &&(!q||[r.id,r.place,...(r.quote?r.quote.items.map(i=>i.desc+" "+i.material):[])].join(" ").toLowerCase().includes(q)))
+    .sort((a,b)=>b.due.localeCompare(a.due)||a.id.localeCompare(b.id));
+}
+function renderHist(){
+  if(!H){$("hlist").replaceChildren(el("div","empty","這次沒有取得歷史資料。"));return}
+  const months=[...new Set(HQ.map(r=>r.due.slice(0,7)))].sort().reverse();
+  $("hm").replaceChildren(new Option("全部月份",""),...months.map(m=>new Option(m,m)));$("hm").value=hs.month;
+  seg($("hgo"),"結果",[["","全部"],["won","得標"],["lost","未得標"],["wait","等開標"]],hs,"out",renderHist);
+  const rows=histRows();
+  $("hcount").textContent=`${H.from} ~ ${H.to}（網站只提供六個月內）：${rows.length} 案已報價，依截止日由近到遠。「未得標」＝已截止且沒有收到得標通知`;
+  $("hlist").replaceChildren(...(rows.length?rows.map(histCard):[el("div","empty","沒有符合的案件。")]));
+}
+const chLabel={gen:"標案管理",cmp:"競標管理"};
+function winRows(){
+  const now=Date.parse(TODAY+"T00:00:00Z");
+  return WINS.filter(w=>(ws.seen==="all"||!w.seen)&&(!ws.ch||w.ch===ws.ch)
+      &&(ws.span==="all"||(ws.span==="year"?w.date.slice(0,4)===TODAY.slice(0,4):now-Date.parse(w.date+"T00:00:00Z")<=Number(ws.span)*864e5)))
+    .sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+}
+function winCard(w){
+  const c=byId.get(up(w.id)),q=qById.get(up(w.id)),wrap=el("div","item"+(c?"":" nolink")),open=el(c?"button":"div","open"),top=el("span","top");
+  const first=q&&q.quote&&q.quote.items[0];
+  top.append(el("span","tag win","得標"),el("span","date",`通知 ${w.date}`),el("span","tag",chLabel[w.ch]),
+    el("span","tag"+(w.seen?"":" new"),w.seen?"已檢視":"未檢視"));
+  open.append(top,el("span","title",c?title(c):(first?first.desc||first.material:w.id)),
+    el("span","sub",[w.id+"/"+w.cnt,c&&c.org,q&&q.place].filter(Boolean).join("｜")));
+  if(w.seen&&w.seen_at)open.append(el("span","sub","檢視時間 "+w.seen_at.slice(0,16)));
+  if(q&&q.quote)open.append(quoteBox(q.quote));
+  else open.append(el("span","sub",q?"沒有取得報價內容":"這筆報價在六個月前，網站查不到報價內容。"));
+  if(c)open.onclick=()=>openCase(c);
+  wrap.append(open);return wrap;
+}
+function renderWin(){
+  seg($("wgs"),"狀態",[["all","全部"],["unseen","未檢視"]],ws,"seen",renderWin);
+  seg($("wgp"),"期間",[["90","近 90 天"],["year","今年"],["all","全部"]],ws,"span",renderWin);
+  seg($("wgc"),"管理",[["","全部"],["gen","標案管理"],["cmp","競標管理"]],ws,"ch",renderWin);
+  const rows=winRows(),un=rows.filter(w=>!w.seen).length;
+  $("wcount").textContent=`${rows.length} 筆得標通知（未檢視 ${un}），依通知日由近到遠`;
+  $("wlist").replaceChildren(...(rows.length?rows.map(winCard):[el("div","empty","沒有符合的得標通知。")]));
+}
+const pct=(a,b)=>b?Math.round(a/b*100)+"%":"—";
+function renderAna(){
+  const box=$("ana");
+  if(!H){box.replaceChildren(el("div","empty","這次沒有取得歷史資料。"));return}
+  const done=HQ.filter(q=>outcome(q)!=="wait"),won=HQ.filter(q=>outcome(q)==="won");
+  const amt=list=>list.map(q=>q.quote&&quoteTotal(q.quote)).filter(x=>x!=null).reduce((a,b)=>a+b,0);
+  const bm=H.missedByMonth||{},viewedMiss=Object.values(bm).reduce((n,v)=>n+v[1],0);
+  const kpi=(big,small)=>{const d=el("div","kpi");d.append(el("b",null,big),el("small",null,small));return d};
+  const kp=el("div","kpis");
+  kp.append(kpi(String(HQ.length),"已報價（六個月）"),kpi(String(won.length),"得標"),
+    kpi(pct(won.length,done.length),`得標率（已截止 ${done.length} 案）`),
+    kpi("NT$ "+fmt(amt(HQ)),"報價金額合計"),kpi("NT$ "+fmt(amt(won)),"得標金額合計"),
+    kpi(pct(HQ.length,HQ.length+viewedMiss),`報價率（看過 ${HQ.length+viewedMiss} 案、報價 ${HQ.length}）`));
+  const parts=[kp];
+  // 每月
+  const months=[...new Set([...Object.keys(bm),...HQ.map(q=>q.due.slice(0,7))])].sort();
+  const t=el("table"),h=el("tr");["月份","看過沒報價","已報價","得標","報價率","得標率"].forEach((x,i)=>h.append(el("th",i?"q":null,x)));t.append(h);
+  months.forEach(m=>{
+    const qs=HQ.filter(q=>q.due.slice(0,7)===m),w=qs.filter(q=>outcome(q)==="won").length,d=qs.filter(q=>outcome(q)!=="wait").length,vm=(bm[m]||[0,0])[1];
+    const r=el("tr");r.append(el("td",null,m),el("td","n",String(vm)),el("td","n",String(qs.length)),el("td","n",String(w)),
+      el("td","n",pct(qs.length,qs.length+vm)),el("td","n",pct(w,d)));t.append(r)});
+  const p1=el("div","panel");p1.append(el("h3",null,"每月表現"),el("div","scroll"));p1.lastChild.append(t);parts.push(p1);
+  // 廠區
+  const places=new Map();
+  HQ.forEach(q=>{const k=q.place||"未列",v=places.get(k)||{q:0,w:0,a:0};v.q++;if(outcome(q)==="won"){v.w++;v.a+=(q.quote&&quoteTotal(q.quote))||0}places.set(k,v)});
+  const t2=el("table"),h2=el("tr");["交貨地點","報價","得標","得標率","得標金額"].forEach((x,i)=>h2.append(el("th",i?"q":null,x)));t2.append(h2);
+  [...places].sort((a,b)=>b[1].q-a[1].q).slice(0,10).forEach(([k,v])=>{
+    const r=el("tr");r.append(el("td",null,k),el("td","n",String(v.q)),el("td","n",String(v.w)),el("td","n",pct(v.w,v.q)),el("td","n",v.a?"NT$ "+fmt(v.a):"—"));t2.append(r)});
+  const p2=el("div","panel");p2.append(el("h3",null,"報價最多的交貨地點（前 10）"),el("div","scroll"));p2.lastChild.append(t2);parts.push(p2);
+  // 重複報價的品項：價格區間，得標價 vs 未得標價
+  const rep=[...qByDesc].filter(([,v])=>v.length>=2).sort((a,b)=>b[1].length-a[1].length).slice(0,12);
+  if(rep.length){
+    const t3=el("table"),h3=el("tr");["品項","次數","報價區間","得標","最近"].forEach((x,i)=>h3.append(el("th",i?"q":null,x)));t3.append(h3);
+    rep.forEach(([,v])=>{
+      const ps=v.map(x=>x.p),wn=v.filter(x=>x.out==="won"),r=el("tr");
+      r.append(el("td",null,v[0].d),el("td","n",String(v.length)),
+        el("td","n",Math.min(...ps)===Math.max(...ps)?fmt(ps[0]):`${fmt(Math.min(...ps))}~${fmt(Math.max(...ps))}`),
+        el("td","n",wn.length?`${wn.length} 次 @ ${fmt(Math.min(...wn.map(x=>x.p)))}~${fmt(Math.max(...wn.map(x=>x.p)))}`:"0"),
+        el("td","n",`${fmt(v[0].p)}（${md(v[0].due)}）`));
+      t3.append(r);
+    });
+    const p3=el("div","panel");p3.append(el("h3",null,"你重複報價的品項：價格區間與得標價"),el("div","scroll"));p3.lastChild.append(t3);parts.push(p3);
+  }
+  box.replaceChildren(...parts);
+}
+const TABS=[["open","進行中"],["hist","歷史報價"],["win","得標"],["ana","分析"]];
+function renderOpen(){
+  if(!OVD){$("stlist").replaceChildren(el("div","empty","這次沒有取得標案管理資料。"));return}
+  $("tiles").replaceChildren(...OV.map(([k,label])=>{
+    const rows=ovRows(k),t=el("div","tile"),n=el("div","nums");
+    const open=rows.filter(r=>todo(r)&&!expired(r)).length;
+    [["還沒報價・未截止",open,open>0],["未檢視",rows.filter(r=>r.col==="unviewed").length],
+     ["已檢視",rows.filter(r=>r.col==="viewed").length],["已報價",rows.filter(r=>r.col==="quoted").length]]
+      .forEach(([l,v,w])=>{const d=el("div",null,l);d.prepend(el("b",w?"warn":null,String(v)));n.append(d)});
+    t.append(el("h2",null,label),n);
+    const sums=rows.filter(r=>r.quote).map(r=>quoteTotal(r.quote)).filter(x=>x!=null);
+    if(sums.length)t.append(el("div","sub",`已報價金額合計 NT$ ${fmt(sums.reduce((a,b)=>a+b,0))}`));
+    return t}));
+  const sups=[...new Set(OV.flatMap(([k])=>ovRows(k).map(r=>r.sup)))].sort();
+  $("ssup").replaceChildren(new Option("全部供應商",""),...sups.map(x=>new Option(x,x)));$("ssup").value=ss.sup;
+  seg($("gch"),"管理",[["","全部"],["gen","標案管理"],["cmp","競標管理"]],ss,"ch",renderOpen);
+  seg($("gst"),"狀態",[["todo","還沒報價"],["quoted","已報價"],["all","全部"]],ss,"st",renderOpen);
+  seg($("gwh"),"期限",[["open","未截止"],["past","已截止"],["all","全部"]],ss,"when",renderOpen);
+  $("gact").setAttribute("aria-pressed",ss.act);
+  const rows=stRows();
+  $("stcount").textContent=`${rows.length} 案，依截止時間排序${rows.some(r=>!r.c)?"（部分案件網站沒有內容，無法展開）":""}`;
+  $("stlist").replaceChildren(...(rows.length?rows.map(stCard):[el("div","empty","沒有符合的案件。")]));
+}
+function renderStatus(){
+  $("ststamp").textContent=OVD&&OVD.at?"統計 "+OVD.at.replace("T"," ").slice(5,16):"";
+  const unseen=WINS.filter(w=>!w.seen&&(Date.parse(TODAY+"T00:00:00Z")-Date.parse(w.date+"T00:00:00Z"))<=90*864e5);
+  const bar=$("winalert");bar.hidden=!unseen.length;
+  if(unseen.length)bar.textContent=`🏆 近 90 天有 ${unseen.length} 筆得標通知還沒檢視（最新 ${md(unseen.map(w=>w.date).sort().pop())}）→ 看得標清單`;
+  $("tabs").replaceChildren(...TABS.map(([k,t])=>{const b=el("button",null,t);b.setAttribute("aria-pressed",ss.tab===k);
+    b.onclick=()=>{location.hash=k==="open"?"#/status":"#/status/"+k};return b}));
+  for(const [k] of TABS)$("t-"+k).hidden=k!==ss.tab;
+  ({open:renderOpen,hist:renderHist,win:renderWin,ana:renderAna})[ss.tab]();
+}
+$("sq").oninput=e=>{ss.q=e.target.value;renderOpen()};
+$("ssup").onchange=e=>{ss.sup=e.target.value;renderOpen()};
+$("gact").onclick=()=>{ss.act=!ss.act;renderOpen()};
+$("hq").oninput=e=>{hs.q=e.target.value;renderHist()};
+$("hm").onchange=e=>{hs.month=e.target.value;renderHist()};
+function route(){
+  const parts=location.hash.split("/"),on=parts[1]==="status";
+  $("home").hidden=on;$("status").hidden=!on;
+  if(on){ss.tab=TABS.some(t=>t[0]===parts[2])?parts[2]:"open";renderStatus();scrollTo(0,0)}else render();
+}
+addEventListener("hashchange",route);
 matchMedia("(min-width:860px)").addEventListener("change",render);
-render();
+route();
 </script>
 </body>
 </html>
