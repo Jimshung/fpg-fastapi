@@ -192,6 +192,32 @@ jobs:
             ⚠️ FPG 投標紀錄截圖失敗（歸檔本身已完成，不受影響）
             Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
+      # 買賣合約書存檔：合約／匯款通知單 PDF → Notion 案件頁（台塑網只留七年，PDF 更不確定）。
+      # 只讀台塑網（不會執行簽章）；已存且台塑已簽章的合約不重抓。合約變動慢，只在早班跑，
+      # 避免一天多次登入驗證碼；失敗只推 Telegram，不影響歸檔結果。
+      - name: 合約書存檔 (FPG 買賣合約書)
+        id: contract
+        if: >
+          steps.archive.outputs.status == 'success' &&
+          (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0 * * 1-5')
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          python -m app.scripts.run_contract_archive --login-retries 3 2>&1 | tee contract_archive.log
+
+      - name: 合約書存檔失敗通知
+        if: steps.contract.outcome == 'failure'
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ FPG 買賣合約書存檔失敗（歸檔本身已完成，不受影響）
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v5
@@ -200,6 +226,7 @@ jobs:
           path: |
             archive.log
             bid_history.log
+            contract_archive.log
             telegram_digest.txt
           retention-days: 5
 

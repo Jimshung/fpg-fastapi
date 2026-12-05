@@ -33,3 +33,9 @@ def fpg_base_url() -> str:
 
 def fpg_url(path: str) -> str:
     return urljoin(fpg_base_url() + "/", (path or "").lstrip("/"))
+
+# 買賣合約書（合約書簽署／簽訂完成合約書）
+CONTRACT_PAGE_PATH = "/j202/prc/prc_cntr_srh.jsp"
+CONTRACT_SIGNED_PAGE_PATH = "/j202/prc/prc_cntr_signed_srh.jsp"
+CONTRACT_POST_PATH = "/j202/servlet/com.fpg.j202.Cj202c18"
+CONTRACT_PDF_PATH = "/j202/prc/prc_cntr_signed_downloadpdf.jsp"
