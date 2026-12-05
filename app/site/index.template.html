@@ -234,6 +234,9 @@ st.day=firstDay("fpg");
 
 // 今日截止：有公報資料時以公報為準，否則用歸檔的截止日
 const isDue=c=>DATA&&DATA.today&&c.src==="fpg"?DATA.today.includes(c.id):c.due===TODAY;
+// 今天沒有截止案件（週末、假日）就不停在空的「今日截止」，改看最近有公告的日子
+const hasDueToday=()=>CASES.some(c=>c.src==="fpg"&&isDue(c));
+st.today=hasDueToday();
 const title=c=>c.src==="pcc"?c.name:(c.items[0]?c.items[0][0]+(c.items.length>1?`（共 ${c.items.length} 項）`:""):c.id);
 const subtitle=c=>[c.src==="pcc"&&c.group!=="其他"?c.group:"",c.org].filter(Boolean).join("｜");
 function duePill(c){
@@ -385,7 +388,7 @@ function detail(c){
   parts.push(acts);box.replaceChildren(...parts);
 }
 document.querySelectorAll("[data-src]").forEach(b=>b.onclick=()=>{
-  st.src=b.dataset.src;st.area="";st.sel=null;st.day=firstDay(st.src);st.today=st.src==="fpg";render()});
+  st.src=b.dataset.src;st.area="";st.sel=null;st.day=firstDay(st.src);st.today=st.src==="fpg"&&hasDueToday();render()});
 $("q").oninput=e=>{st.q=e.target.value;st.sel=null;render()};
 $("area").onchange=e=>{st.area=e.target.value;st.sel=null;render()};
 $("soon").onclick=()=>{st.soon=!st.soon;st.sel=null;render()};
