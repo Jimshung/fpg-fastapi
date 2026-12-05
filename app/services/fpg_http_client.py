@@ -418,8 +418,12 @@ class FpgHttpClient:
         return out
 
     # ── 買賣合約書 ─────────────────────────────────────────────
-    async def fetch_contracts(self) -> list[ContractRow]:
-        """合約書簽署＋簽訂完成合約書兩份清單（只讀 goList），以合約批號合併。"""
+    async def fetch_contracts(self, *, deep: bool = False) -> list[ContractRow]:
+        """合約書簽署＋簽訂完成合約書兩份清單（只讀 goList），以合約批號合併。
+
+        「依狀態」查詢只列最近約一年的合約；deep=True 再用「通知日區間」逐段（每段最長六個月）
+        往前查七年（台塑網的保存上限），把更早的合約也撈出來。
+        """
         signing: list[ContractRow] = []
         signed: list[ContractRow] = []
         for page_path, parser, out in (
@@ -437,14 +441,25 @@ class FpgHttpClient:
                     links.append((blocid, dpid, status))
             if not from_jsp or not links:
                 raise RuntimeError("合約書頁面解析不到查詢表單")
-            for blocid, dpid, status in links:
+            queries = [
+                {"srh_kd": "bysts", "srh_blocid": blocid, "srh_dpid": dpid, "srh_sts": status}
+                for blocid, dpid, status in links
+            ]
+            if deep:
+                end = datetime.now(_TAIPEI).date()
+                floor = end - timedelta(days=365 * 7 - 5)
+                while end > floor:
+                    start = max(end - timedelta(days=175), floor)
+                    queries.append({
+                        "srh_kd": "bydate", "srh_blocid": "", "srh_dpid": "", "srh_sts": "",
+                        "ntidate1": start.strftime("%Y%m%d"), "ntidate2": end.strftime("%Y%m%d"),
+                    })
+                    end = start - timedelta(days=1)
+            for query in queries:
                 await self._get(page)  # 伺服器會沿用上一次的查詢，每次先回首頁
                 html = await self._post_form(
                     fpg_url(CONTRACT_POST_PATH),
-                    {
-                        "FROMJSP": from_jsp.group(1), "BTN": "goList", "srh_kd": "bysts",
-                        "srh_blocid": blocid, "srh_dpid": dpid, "srh_sts": status, "srh_cntrno": "",
-                    },
+                    {"FROMJSP": from_jsp.group(1), "BTN": "goList", "srh_cntrno": "", **query},
                     referer=page,
                 )
                 out.extend(parser(html))

@@ -6,6 +6,7 @@
 用法：
   python -m app.scripts.run_contract_archive --dry-run
   python -m app.scripts.run_contract_archive [--since 2026-01-01] [--limit 5] [--force]
+  python -m app.scripts.run_contract_archive --deep     # 往前查七年（補存一年前的舊合約）
 """
 from __future__ import annotations
 
@@ -28,6 +29,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--since", type=date.fromisoformat, default=None, help="通知日起（YYYY-MM-DD，預設全部）")
     parser.add_argument("--limit", type=int, default=0, help="最多處理幾份（0＝不限；第一次可先小量試）")
     parser.add_argument("--dry-run", action="store_true", help="只列出會處理的合約，不下載不寫入")
+    parser.add_argument("--deep", action="store_true", help="用通知日區間往前查七年（平常的狀態查詢只列最近一年）")
     parser.add_argument("--force", action="store_true", help="已存過也重做")
     parser.add_argument("--login-retries", type=int, default=1, help="登入（驗證碼）最多嘗試次數")
     return parser.parse_args()
@@ -57,7 +59,7 @@ async def run(args: argparse.Namespace) -> int:
         NotionArchiveService() as notion,
     ):
         await fpg.login()
-        rows = await fpg.fetch_contracts()
+        rows = await fpg.fetch_contracts(deep=args.deep)
         if args.since:
             rows = [r for r in rows if r.notice_date >= args.since.isoformat()]
         await notion.ensure_schema()
