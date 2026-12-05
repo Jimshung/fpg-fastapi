@@ -158,3 +158,9 @@ def test_write_site_includes_security_headers(tmp_path):
     headers = (tmp_path / "_headers").read_text(encoding="utf-8")
     assert "Content-Security-Policy" in headers and "frame-ancestors 'none'" in headers
     assert "connect-src 'self'" in headers
+
+
+def test_gate_login_expires_after_one_hour():
+    text_ = (Path("app/site") / "gate.template.html").read_text(encoding="utf-8")
+    assert "TTL=3600e3" in text_ and "location.reload()" in text_
+    assert "gate-key-v1" in text_  # 舊版永久金鑰會被清掉
