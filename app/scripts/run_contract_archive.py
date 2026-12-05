@@ -1,0 +1,97 @@
+"""買賣合約書存檔：把合約 PDF（簽訂完成版、列印版、匯款通知單、提運安全告知單）存進 Notion 案件頁。
+
+台塑網只留七年內的合約資料，PDF 能留多久不確定；這裡每天備份一次。
+只讀台塑網（絕不執行簽章），已存好且台塑已簽章的合約不會重抓。
+
+用法：
+  python -m app.scripts.run_contract_archive --dry-run
+  python -m app.scripts.run_contract_archive [--since 2026-01-01] [--limit 5] [--force]
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+from datetime import date
+
+from app.services.fpg_http_client import FpgHttpClient
+from app.services.notion_archive_service import NotionArchiveService
+from app.services.notion_contract_record import ensure_page, needs_contract, sync_contract
+
+logger = logging.getLogger(__name__)
+ROW_ATTEMPTS = 3
+ROW_RETRY_PAUSE = 5.0
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="FPG 買賣合約書 → Notion")
+    parser.add_argument("--since", type=date.fromisoformat, default=None, help="通知日起（YYYY-MM-DD，預設全部）")
+    parser.add_argument("--limit", type=int, default=0, help="最多處理幾份（0＝不限；第一次可先小量試）")
+    parser.add_argument("--dry-run", action="store_true", help="只列出會處理的合約，不下載不寫入")
+    parser.add_argument("--force", action="store_true", help="已存過也重做")
+    parser.add_argument("--login-retries", type=int, default=1, help="登入（驗證碼）最多嘗試次數")
+    return parser.parse_args()
+
+
+async def _archive_one(fpg, notion, row, page) -> bool:
+    for attempt in range(1, ROW_ATTEMPTS + 1):
+        try:
+            docs = await fpg.download_contract_docs(row)
+            if not docs:
+                logger.warning("合約 %s 一份 PDF 都沒抓到", row.cntrbno)
+                return False
+            kinds = await sync_contract(notion, page, row, docs)
+            logger.info("已存 %s：%s", row.cntrbno, "、".join(kinds))
+            return True
+        except Exception:  # pylint: disable=broad-exception-caught
+            logger.exception("合約存檔失敗 %s（第 %s/%s 次）", row.cntrbno, attempt, ROW_ATTEMPTS)
+            if attempt < ROW_ATTEMPTS:
+                await asyncio.sleep(ROW_RETRY_PAUSE)
+    return False
+
+
+async def run(args: argparse.Namespace) -> int:
+    failures = 0
+    async with (
+        FpgHttpClient(login_retries=args.login_retries) as fpg,
+        NotionArchiveService() as notion,
+    ):
+        await fpg.login()
+        rows = await fpg.fetch_contracts()
+        if args.since:
+            rows = [r for r in rows if r.notice_date >= args.since.isoformat()]
+        await notion.ensure_schema()
+
+        pending = []
+        for row in rows:
+            page = await notion.find_page(row.tndsalno, row.inqcnt)
+            if page is None:
+                if not args.dry_run:
+                    page = await ensure_page(notion, row)
+                pending.append((row, page))
+            elif needs_contract(page, row, force=args.force):
+                pending.append((row, page))
+        if args.limit:
+            pending = pending[: args.limit]
+        logger.info("待存合約：%s 份（共 %s 份）", len(pending), len(rows))
+        for row, page in pending:
+            logger.info(
+                "%s %s 通知日 %s 台塑簽章 %s%s", "[dry-run]" if args.dry_run else "待存",
+                row.cntrbno, row.notice_date, row.fpg_signed or "未簽完",
+                "" if page else "（Notion 沒有案件頁，會新建合約存檔頁）",
+            )
+        if args.dry_run:
+            return 0
+        for row, page in pending:
+            if not await _archive_one(fpg, notion, row, page):
+                failures += 1
+    return 1 if failures else 0
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    raise SystemExit(asyncio.run(run(_parse_args())))
+
+
+if __name__ == "__main__":
+    main()

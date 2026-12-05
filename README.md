@@ -67,6 +67,12 @@ python -m app.scripts.run_bid_history --dry-run                       # 只列�
 python -m app.scripts.run_bid_history --from 2026-11-23 --to 2026-11-25
 python -m app.scripts.run_bid_history --force                        # 報價時間相同也重做
 
+# 台塑買賣合約書存檔：合約／匯款通知單／提運安全告知單 PDF → Notion 案件頁
+# （只讀台塑網，不執行簽章；沒有對應案件頁的舊合約會建「合約存檔」頁，沒有公告日所以網站與寄信不會撈到）
+python -m app.scripts.run_contract_archive --dry-run                  # 只列出會處理的合約
+python -m app.scripts.run_contract_archive --since 2026-11-30 --limit 1
+python -m app.scripts.run_contract_archive                           # 全部（已存且台塑已簽章的略過）
+
 # 台塑公告信：寄出 Notion 裡還沒寄過的案件（附件解壓後夾帶）
 python -m app.scripts.run_mail_digest --dry-run --out /tmp/mail   # 只組信，不寄、不改 Notion
 python -m app.scripts.run_mail_digest
