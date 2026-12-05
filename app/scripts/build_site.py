@@ -27,12 +27,14 @@ from app.services import fpg_board
 from app.services import notion_mail_source as source
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
+from app.services.notion_ledger import load_ledger
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
 from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypted
 from app.services.site_data import (
     TAIPEI,
     build_payload,
+    merge_ledger,
     overview_payload,
     render_site,
     window_start,
@@ -121,6 +123,19 @@ async def fetch_overview() -> dict:
         return raw
 
 
+async def add_ledger(raw: dict, now: datetime) -> dict:
+    """把 Notion 累積的歷史報價併進來（台塑網只留六個月）；讀不到就維持原樣，不讓建置失敗。"""
+    try:
+        async with NotionArchiveService() as notion:
+            entries, stats = await load_ledger(notion)
+        merged = merge_ledger(raw, entries, stats, now.date().isoformat())
+        logger.info("歷史報價：累積 %s 筆、合併後 %s 筆", len(entries), len(merged["history"]["quoted"]))
+        return merged
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("累積的歷史報價讀取失敗，只顯示台塑網現有六個月：%s", type(exc).__name__)
+        return raw
+
+
 async def run(args: argparse.Namespace) -> int:
     if not settings.NOTION_TOKEN or not settings.NOTION_DATABASE_ID:
         logger.error("請設定 NOTION_TOKEN / NOTION_DATABASE_ID")
@@ -154,6 +169,7 @@ async def run(args: argparse.Namespace) -> int:
     if os.environ.get("SITE_FETCH_OVERVIEW") == "true":
         try:
             raw = await asyncio.wait_for(fetch_overview(), OVERVIEW_TIMEOUT_S)
+            raw = await add_ledger(raw, now)
             payload["overview"] = overview_payload(raw, now)
         except Exception as exc:  # noqa: BLE001
             logger.warning("標案管理首頁統計取得失敗，網頁不顯示：%s", type(exc).__name__)

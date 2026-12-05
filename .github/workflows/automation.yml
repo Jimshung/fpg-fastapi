@@ -218,6 +218,32 @@ jobs:
             ⚠️ FPG 買賣合約書存檔失敗（歸檔本身已完成，不受影響）
             Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
+      # 歷史報價累積：台塑網歷史資料只留六個月，每天把報價資料存回 Notion（網站建置時併回去）。
+      # 沒有案件頁的報價案件會先補建。只在早班跑；失敗只推 Telegram，不影響歸檔結果。
+      - name: 歷史報價累積 (FPG 歷史資料 → Notion)
+        id: ledger
+        if: >
+          steps.archive.outputs.status == 'success' &&
+          (github.event_name == 'workflow_dispatch' || github.event.schedule == '17 0 * * 1-5')
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          python -m app.scripts.run_history_ledger --login-retries 3 2>&1 | tee history_ledger.log
+
+      - name: 歷史報價累積失敗通知
+        if: steps.ledger.outcome == 'failure'
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ FPG 歷史報價累積失敗（歸檔本身已完成，不受影響）
+            台塑網歷史資料只留六個月，連續失敗太久會漏掉資料
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v5
@@ -227,6 +253,7 @@ jobs:
             archive.log
             bid_history.log
             contract_archive.log
+            history_ledger.log
             telegram_digest.txt
           retention-days: 5
 

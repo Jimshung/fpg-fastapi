@@ -511,7 +511,7 @@ function renderHist(){
   $("hm").replaceChildren(new Option("全部月份",""),...months.map(m=>new Option(m,m)));$("hm").value=hs.month;
   seg($("hgo"),"結果",[["","全部"],["won","得標"],["lost","未得標"],["wait","等開標"]],hs,"out",renderHist);
   const rows=histRows();
-  $("hcount").textContent=`${H.from} ~ ${H.to}（網站只提供六個月內）：${rows.length} 案已報價，依截止日由近到遠。「未得標」＝已截止且沒有收到得標通知`;
+  $("hcount").textContent=`${H.from} ~ ${H.to}（台塑網只留六個月，更早的是每日累積的紀錄）：${rows.length} 案已報價，依截止日由近到遠。「未得標」＝已截止且沒有收到得標通知`;
   $("hlist").replaceChildren(...(rows.length?rows.map(histCard):[el("div","empty","沒有符合的案件。")]));
 }
 const chLabel={gen:"標案管理",cmp:"競標管理"};
@@ -530,7 +530,7 @@ function winCard(w){
     el("span","sub",[w.id+"/"+w.cnt,c&&c.org,q&&q.place].filter(Boolean).join("｜")));
   if(w.seen&&w.seen_at)open.append(el("span","sub","檢視時間 "+w.seen_at.slice(0,16)));
   if(q&&q.quote)open.append(quoteBox(q.quote));
-  else open.append(el("span","sub",q?"沒有取得報價內容":"這筆報價在六個月前，網站查不到報價內容。"));
+  else open.append(el("span","sub",q?"沒有取得報價內容":"這筆報價早於累積紀錄，查不到報價內容。"));
   if(c)open.onclick=()=>openCase(c);
   wrap.append(open);return wrap;
 }
@@ -551,7 +551,7 @@ function renderAna(){
   const bm=H.missedByMonth||{},viewedMiss=Object.values(bm).reduce((n,v)=>n+v[1],0);
   const kpi=(big,small)=>{const d=el("div","kpi");d.append(el("b",null,big),el("small",null,small));return d};
   const kp=el("div","kpis");
-  kp.append(kpi(String(HQ.length),"已報價（六個月）"),kpi(String(won.length),"得標"),
+  kp.append(kpi(String(HQ.length),"已報價（累積）"),kpi(String(won.length),"得標"),
     kpi(pct(won.length,done.length),`得標率（已截止 ${done.length} 案）`),
     kpi("NT$ "+fmt(amt(HQ)),"報價金額合計"),kpi("NT$ "+fmt(amt(won)),"得標金額合計"),
     kpi(pct(HQ.length,HQ.length+viewedMiss),`報價率（看過 ${HQ.length+viewedMiss} 案、報價 ${HQ.length}）`));
