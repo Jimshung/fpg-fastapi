@@ -169,3 +169,23 @@ def test_gate_login_expires_after_one_hour():
 def test_default_view_skips_empty_today():
     text_ = (Path("app/site") / "index.template.html").read_text(encoding="utf-8")
     assert "st.today=hasDueToday();" in text_
+
+
+def test_pcc_record_line_image_fields():
+    from app.services.site_data import pcc_record
+
+    page = pcc_page()
+    props = page["properties"]
+    props["投標資格摘要"] = text("甲" * 500)
+    props["開標地點"] = text("某開標室")
+    props["附加說明"] = text("採單價報價。履保金＝每公斤決標單價×30%")
+    rec = pcc_record(page)
+    assert rec["priceUnit"] == "每公斤"
+    assert rec["openPlace"] == "某開標室"
+    assert len(rec["qual"]) == 400 and rec["qual"].endswith("…")
+
+
+def test_pcc_record_unit_unknown_when_not_stated():
+    from app.services.site_data import pcc_record
+
+    assert pcc_record(pcc_page())["priceUnit"] == ""
