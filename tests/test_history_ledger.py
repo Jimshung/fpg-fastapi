@@ -1,0 +1,41 @@
+import json
+
+from app.services.notion_ledger import dump, ledger_entry, read_text, to_rich_text
+from app.services.site_data import merge_ledger, merge_missed
+
+
+def q(i, cnt="01", due="2026-01-10"):
+    return {"id": i, "cnt": cnt, "ann": "2026-01-01", "due": due, "quote": {"items": []}, "extra": 1}
+
+
+def test_chunks_roundtrip():
+    entry = ledger_entry(q("A-1"), {"date": "2026-02-01", "ch": "gen"})
+    assert "extra" not in entry and entry["win"] == "2026-02-01"
+    text = dump({**entry, "pad": "字" * 5000})
+    chunks = to_rich_text(text)
+    assert all(len(c["text"]["content"]) <= 1800 for c in chunks)
+    page = {"properties": {"報價資料": {"rich_text": [{"plain_text": c["text"]["content"]} for c in chunks]}}}
+    assert json.loads(read_text(page))["id"] == "A-1"
+
+
+def test_merge_missed_live_wins_and_start_month_max():
+    out = merge_missed({"2026-05": [3, 9], "2026-06": [1, 2]}, {"2026-06": [2, 1], "2026-07": [4, 4]}, "2026-06")
+    assert out["2026-05"] == [3, 9] and out["2026-06"] == [2, 2] and out["2026-07"] == [4, 4]
+
+
+def test_merge_ledger_keeps_old_and_live_wins():
+    raw = {"history": {"from": "2026-06-08", "to": "2026-12-01", "quoted": [q("L-1", due="2026-07-01")],
+                       "missed": [], "missedByMonth": {}}, "wins": []}
+    entries = [dict(q("L-1", due="2020-01-01")), {**q("O-1", due="2026-03-01"), "win": "2026-03-05", "wch": "gen"}]
+    out = merge_ledger(raw, entries, {"missedByMonth": {"2026-03": [1, 1]}}, "2026-12-02")
+    ids = [x["id"] for x in out["history"]["quoted"]]
+    assert ids == ["L-1", "O-1"]
+    assert out["history"]["quoted"][0]["due"] == "2026-07-01"
+    assert out["history"]["from"] == "2026-03-01"
+    assert "win" not in out["history"]["quoted"][1]
+    assert out["wins"][0]["id"] == "O-1" and out["history"]["missedByMonth"]["2026-03"] == [1, 1]
+
+
+def test_merge_ledger_without_live_history():
+    out = merge_ledger({}, [q("O-1")], {}, "2026-12-02")
+    assert len(out["history"]["quoted"]) == 1

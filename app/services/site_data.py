@@ -114,6 +114,48 @@ def overview_payload(raw: dict, now: datetime) -> dict:
     return out
 
 
+def merge_missed(stored: dict, live: dict, start_month: str) -> dict:
+    """每月「看過沒報價」統計：台塑網現有的六個月優先；視窗起點那個月只有一部分在窗內，取較大值。"""
+    out = {m: list(v) for m, v in (stored or {}).items()}
+    for month, value in (live or {}).items():
+        if month in out and month <= start_month:
+            out[month] = [max(a, b) for a, b in zip(out[month], value)]
+        else:
+            out[month] = list(value)
+    return dict(sorted(out.items()))
+
+
+def merge_ledger(raw: dict, entries: list[dict], stats: dict, today: str) -> dict:
+    """把 Notion 累積的歷史報價併進這次抓到的資料（同案號＋次數以台塑網現有的為準）。
+
+    台塑網取得失敗（raw 沒有 history）時也能只靠累積資料顯示。
+    """
+    hist = dict(raw.get("history") or {"from": today, "to": today, "quoted": [], "missed": [], "missedByMonth": {}})
+    live_keys = {(q["id"].upper(), q["cnt"]) for q in hist["quoted"]}
+    old = [
+        {k: v for k, v in e.items() if k not in ("win", "wch", "trunc")}
+        for e in entries
+        if (e["id"].upper(), e.get("cnt", "")) not in live_keys
+    ]
+    quoted = hist["quoted"] + old
+    live_from = hist["from"]
+    hist["quoted"] = quoted
+    dues = [q["due"] for q in quoted if q.get("due")]
+    hist["from"] = min([live_from, *dues]) if dues else live_from
+    hist["missedByMonth"] = merge_missed(stats.get("missedByMonth", {}), hist.get("missedByMonth", {}), live_from[:7])
+    merged = {**raw, "history": hist}
+    wins = list(raw.get("wins") or [])
+    have = {w["id"].upper() for w in wins}
+    for e in entries:
+        if e.get("win") and e["id"].upper() not in have:
+            wins.append({"ch": e.get("wch", "gen"), "id": e["id"], "cnt": e.get("cnt", ""),
+                         "date": e["win"], "seen": True, "seen_at": ""})
+            have.add(e["id"].upper())
+    if wins or "wins" in raw:
+        merged["wins"] = wins
+    return merged
+
+
 def window_start(today: datetime, days: int = WINDOW_DAYS) -> str:
     return (today.date() - timedelta(days=days - 1)).isoformat()
 
