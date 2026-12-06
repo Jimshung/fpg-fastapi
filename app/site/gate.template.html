@@ -29,7 +29,7 @@ button:disabled{opacity:.6;cursor:wait}
   <h1>標售日報</h1>
   <label for="pw">密碼</label>
   <input id="pw" type="password" autocomplete="current-password" required autofocus>
-  <label class="row"><input id="keep" type="checkbox">1 小時內免重新輸入（共用電腦請不要勾）</label>
+  <label class="row"><input id="keep" type="checkbox" checked>30 天內免重新輸入（共用電腦請取消勾選）</label>
   <button id="go" type="submit">解鎖</button>
   <p id="msg" role="alert"></p>
 </form>
@@ -37,7 +37,7 @@ button:disabled{opacity:.6;cursor:wait}
 // 包成函式：解鎖後整頁改寫，內層頁面也宣告了 $ 等名稱，不能和這裡的名稱同在全域
 (()=>{
 const G=/*__GATE_DATA__*/null;
-const KEEP="gate-key-v2",TTL=3600e3; // 登入最長 1 小時，到了自動登出（銀行、雲端後台同類做法）
+const KEEP="gate-key-v2",SESSION_TTL=3600e3,KEEP_TTL=30*864e5; // 沒勾記住：1 小時自動登出；勾記住（預設）：30 天
 const b2u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const u2b=u=>btoa(String.fromCharCode(...u));
 async function bitsFrom(pw){
@@ -51,7 +51,7 @@ async function unlock(raw,exp){
   const html=new TextDecoder().decode(plain);
   window.__SITE_KEY=raw; // 內層頁面用同一把金鑰解密附件
   // 解鎖後倒數：時間到清掉金鑰並重載回登入框（setInterval 比一次性計時器耐睡眠／背景節流）
-  const until=exp||Date.now()+TTL;
+  const until=exp||Date.now()+SESSION_TTL;
   setInterval(()=>{if(Date.now()>=until){try{localStorage.removeItem(KEEP)}catch(_){}location.reload()}},15e3);
   document.open();document.write(html);document.close();
 }
@@ -60,7 +60,7 @@ $("f").onsubmit=async e=>{
   e.preventDefault();$("msg").textContent="";$("go").disabled=true;$("go").textContent="解鎖中…";
   try{
     const raw=await bitsFrom($("pw").value);
-    const exp=Date.now()+TTL;
+    const exp=Date.now()+($("keep").checked?KEEP_TTL:SESSION_TTL);
     if($("keep").checked){try{localStorage.setItem(KEEP,JSON.stringify({k:u2b(raw),e:exp}))}catch(_){}}
     await unlock(raw,exp);
   }catch(err){
