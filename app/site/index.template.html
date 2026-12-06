@@ -360,7 +360,7 @@ function link(label,url,alt){
   const a=el("a","act"+(alt?" alt":""),label);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;
 }
 
-// ===== LINE 圖（政府變賣案；按下才在瀏覽器內用 Canvas 畫，不連外）=====
+// ===== LINE 圖（政府變賣與台塑案；按下才在瀏覽器內用 Canvas 畫，不連外）=====
 const LW=1080,LPAD=56,LFONT='-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
 const NOHEAD="，。、；：！？）」』】》,.;:!?)]";
 function lineWrap(ctx,text,maxW){
@@ -422,12 +422,75 @@ function lineDraw(ctx,c,on){
   T("資料來源：政府電子採購網",LPAD,y+58,"400 26px "+LFONT,"#5d6e6a");
   return y+96;
 }
+// 超過行數就截斷，最後一行加 tail（量過寬度，不會超出邊界）
+function lineClamp(ctx,ls,max,tail,inner){
+  if(ls.length<=max)return ls;
+  ls=ls.slice(0,max);let last=ls[max-1];
+  while(last&&ctx.measureText(last+tail).width>inner)last=last.slice(0,-1);
+  ls[max-1]=last+tail;return ls;
+}
+// 台塑標售版型
+function lineDrawFpg(ctx,c,on){
+  const inner=LW-LPAD*2,BLUE="#1f5aa6";let y=0;
+  const T=(t,x,yy,f,col,al)=>{if(on){ctx.font=f;ctx.fillStyle=col;ctx.textAlign=al||"left";ctx.fillText(t,x,yy);ctx.textAlign="left"}};
+  const R=(x,yy,w,h,col,r)=>{if(on){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,yy,w,h,r||0);ctx.fill()}};
+  R(0,0,LW,150,BLUE);
+  T("台塑標售",LPAD,70,"700 34px "+LFONT,"#cfe0f5");
+  ctx.font="700 44px "+LFONT;
+  T(lineWrap(ctx,c.org||"",inner)[0]||"",LPAD,118,"700 44px "+LFONT,"#ffffff");
+  y=206;
+  ctx.font="700 52px "+LFONT;
+  for(const l of lineClamp(ctx,lineWrap(ctx,title(c),inner),3,"…",inner)){T(l,LPAD,y,"700 52px "+LFONT,"#17211f");y+=70}
+  T("案號 "+c.id,LPAD,y,"500 30px "+LFONT,"#5d6e6a");y+=44;
+  const ch=170;R(LPAD,y,inner,ch,"#fdeee7",20);
+  T("報價截止",LPAD+32,y+52,"500 28px "+LFONT,"#a2431f");
+  T(lineMd(c.due)+lineWk(c.due),LPAD+32,y+112,"800 52px "+LFONT,"#a2431f");
+  T("提貨期限",LPAD+inner/2+30,y+52,"500 28px "+LFONT,"#5d6e6a");
+  ctx.font="700 30px "+LFONT;
+  const pk=lineWrap(ctx,(c.pickup||"未列").replace(/\s*~\s*/g," ~ "),inner/2-60);
+  pk.slice(0,2).forEach((l,i)=>T(l,LPAD+inner/2+30,y+104+i*40,"700 30px "+LFONT,"#17211f"));
+  y+=ch+44;
+  for(const [k,v] of [["類型",c.type],["提貨地點",c.place],["聯絡",c.contact]]){
+    if(!v)continue;
+    T(k,LPAD,y,"500 28px "+LFONT,"#5d6e6a");
+    ctx.font="600 32px "+LFONT;
+    const ls=lineWrap(ctx,v,inner-190);
+    ls.forEach((l,i)=>T(l,LPAD+190,y+i*46,"600 32px "+LFONT,"#17211f"));
+    y+=ls.length*46+14;
+  }
+  const sect=(label,ls,font,col,lh)=>{
+    y+=10;if(on){ctx.fillStyle="#d8e2df";ctx.fillRect(LPAD,y,inner,2)}
+    y+=46;T(label,LPAD,y,"700 32px "+LFONT,BLUE);y+=48;
+    ls.forEach(l=>{T(l,LPAD,y,font,col);y+=lh});
+  };
+  const items=c.items||[],MAXI=6;
+  if(items.length){
+    y+=10;if(on){ctx.fillStyle="#d8e2df";ctx.fillRect(LPAD,y,inner,2)}
+    y+=46;T("品名規格",LPAD,y,"700 32px "+LFONT,BLUE);T("數量",LW-LPAD,y,"700 32px "+LFONT,BLUE,"right");y+=52;
+    for(const [n,q] of items.slice(0,MAXI)){
+      ctx.font="500 28px "+LFONT;
+      const ls=lineClamp(ctx,lineWrap(ctx,n,inner-210),2,"…",inner-210);
+      ls.forEach((l,i)=>T(l,LPAD,y+i*40,"500 28px "+LFONT,"#17211f"));
+      T(q,LW-LPAD,y,"600 28px "+LFONT,"#17211f","right");
+      y+=ls.length*40+14;
+    }
+    if(items.length>MAXI){T("…另 "+(items.length-MAXI)+" 項（完整清單見網站）",LPAD,y,"400 26px "+LFONT,"#5d6e6a");y+=44}
+  }
+  ctx.font="400 28px "+LFONT;
+  if(c.quality)sect("品質說明",lineClamp(ctx,lineWrap(ctx,c.quality,inner),3,"…（見網站）",inner),"400 28px "+LFONT,"#33423f",44);
+  ctx.font="400 28px "+LFONT;
+  if(c.notes)sect("廠商配合事項",lineClamp(ctx,lineWrap(ctx,c.notes,inner),5,"…（見網站）",inner),"400 28px "+LFONT,"#33423f",44);
+  if(c.files){y+=24;T("📎 附件 "+c.files+" 個（見網站／Notion）",LPAD,y,"500 28px "+LFONT,BLUE);y+=20}
+  y+=30;R(0,y,LW,96,"#eef3f1");
+  T("資料來源：台塑網電子交易市集"+(c.ann?" ・ 公告 "+c.ann:""),LPAD,y+58,"400 26px "+LFONT,"#5d6e6a");
+  return y+96;
+}
 function lineCanvas(c){
   const cv=document.createElement("canvas");cv.width=LW;
   const ctx=cv.getContext("2d");
-  cv.height=lineDraw(ctx,c,false);
+  cv.height=(c.src==="fpg"?lineDrawFpg:lineDraw)(ctx,c,false);
   ctx.fillStyle="#fff";ctx.fillRect(0,0,LW,cv.height);ctx.textBaseline="alphabetic";
-  lineDraw(ctx,c,true);return cv;
+  (c.src==="fpg"?lineDrawFpg:lineDraw)(ctx,c,true);return cv;
 }
 function lineButton(c,box){
   const b=el("button","act alt","產生 LINE 圖（給合夥人）");b.type="button";
@@ -470,6 +533,7 @@ function detail(c){
     acts.append(...lineButton(c));
   }else{
     [link(c.files?`到 Notion 看附件（${c.files}）`:"到 Notion 看完整內容",c.url)].forEach(a=>a&&acts.append(a));
+    acts.append(...lineButton(c));
   }
   parts.push(acts);box.replaceChildren(...parts);
 }
