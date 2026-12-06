@@ -61,8 +61,19 @@ def fpg_record(page: dict) -> dict:
     }
 
 
+QUAL_LIMIT = 400
+
+
+def _clip(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
 def pcc_record(page: dict) -> dict:
     props = page.get("properties") or {}
+    extra = prop_text(page, "附加說明")
+    # 底價只有數字沒有單位；附加說明明寫單價報價＋每公斤時才補單位
+    unit = "每公斤" if ("單價" in extra and "每公斤" in extra) else ""
     place = prop_text(page, "變賣標的所在地")
     org = prop_text(page, "機關名稱")
     due, due_time = split_when(prop_text(page, "截止投標"))
@@ -76,6 +87,9 @@ def pcc_record(page: dict) -> dict:
         "dueTime": due_time,
         "open": f"{open_day} {open_time}".strip(),
         "price": prop_text(page, "底價金額"),
+        "priceUnit": unit,
+        "openPlace": prop_text(page, "開標地點"),
+        "qual": _clip(prop_text(page, "投標資格摘要"), QUAL_LIMIT),
         "org": org,
         "group": extract_area(place, org),
         "place": place,

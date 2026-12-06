@@ -84,8 +84,11 @@ h3{font-size:14px;color:var(--muted);font-weight:500;margin:18px 0 6px}
 .att .sz{color:var(--muted);font-family:var(--num);font-size:12px;white-space:nowrap}
 .att button:disabled{opacity:.6;cursor:wait}
 .attmsg{color:var(--urgent);font-size:13px;margin:6px 0 0;min-height:1.4em}
+.lineout img{width:100%;border-radius:8px;margin:8px 0;display:block}
+.lineout .act{margin-top:8px}
 .acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
 .act{display:block;text-align:center;text-decoration:none;background:var(--accent);color:var(--accent-fg);border-radius:8px;padding:12px;font-weight:700}
+button.act{border:0;width:100%;font:inherit;font-weight:700;cursor:pointer}
 .act.alt{background:var(--soft);color:var(--fg)}
 .ov{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:10px;margin:4px 0 8px;padding:10px 14px}
 .ov .go{color:var(--accent);font-weight:700;margin-left:auto}
@@ -356,6 +359,88 @@ function link(label,url,alt){
   const href=safeUrl(url);if(!href)return null;
   const a=el("a","act"+(alt?" alt":""),label);a.href=href;a.target="_blank";a.rel="noopener noreferrer";return a;
 }
+
+// ===== LINE 圖（政府變賣案；按下才在瀏覽器內用 Canvas 畫，不連外）=====
+const LW=1080,LPAD=56,LFONT='-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif';
+const NOHEAD="，。、；：！？）」』】》,.;:!?)]";
+function lineWrap(ctx,text,maxW){
+  const out=[];let cur="";
+  for(const ch of text){
+    if(ch==="\n"){out.push(cur);cur="";continue}
+    if(ctx.measureText(cur+ch).width>maxW&&cur){
+      // 避頭點：標點不放行首，把它留在上一行尾
+      if(NOHEAD.includes(ch)){cur+=ch;out.push(cur);cur="";continue}
+      out.push(cur);cur=ch;
+    }else cur+=ch;
+  }
+  if(cur)out.push(cur);return out;
+}
+const WKD="日一二三四五六";
+const lineWk=d=>/^\d{4}-\d\d-\d\d$/.test(d)?"（"+WKD[new Date(d+"T00:00:00").getDay()]+"）":"";
+const lineMd=d=>d?d.slice(5).replace("-","/"):"未列";
+function lineDraw(ctx,c,on){
+  const inner=LW-LPAD*2;let y=0;
+  const T=(t,x,yy,f,col)=>{if(on){ctx.font=f;ctx.fillStyle=col;ctx.fillText(t,x,yy)}};
+  const R=(x,yy,w,h,col,r)=>{if(on){ctx.fillStyle=col;ctx.beginPath();ctx.roundRect(x,yy,w,h,r||0);ctx.fill()}};
+  R(0,0,LW,150,"#0f7a64");
+  T("政府財物變賣",LPAD,70,"700 34px "+LFONT,"#bfe6dc");
+  ctx.font="700 44px "+LFONT;
+  T(lineWrap(ctx,c.org||"",inner)[0]||"",LPAD,118,"700 44px "+LFONT,"#ffffff");
+  y=206;
+  ctx.font="700 52px "+LFONT;
+  for(const l of lineWrap(ctx,c.name||"",inner)){T(l,LPAD,y,"700 52px "+LFONT,"#17211f");y+=70}
+  T("案號 "+c.id,LPAD,y,"500 30px "+LFONT,"#5d6e6a");y+=44;
+  const ch=170;R(LPAD,y,inner,ch,"#fdeee7",20);
+  T("截止投標",LPAD+32,y+52,"500 28px "+LFONT,"#a2431f");
+  T(lineMd(c.due)+lineWk(c.due)+(c.dueTime?" "+c.dueTime:""),LPAD+32,y+112,"800 46px "+LFONT,"#a2431f");
+  const od=(c.open||"").slice(0,10),ot=(c.open||"").slice(11);
+  T("開標",LPAD+inner/2+30,y+52,"500 28px "+LFONT,"#5d6e6a");
+  T(od?lineMd(od)+lineWk(od)+(ot?" "+ot:""):"未列",LPAD+inner/2+30,y+112,"700 38px "+LFONT,"#17211f");
+  y+=ch+44;
+  const price=c.price?((c.priceUnit?c.priceUnit+" ":"")+c.price+(c.priceUnit?" 元":"")):"";
+  for(const [k,v] of [["底價",price],["開標地點",c.openPlace],["標的所在地",c.place],["聯絡",c.contact]]){
+    if(!v)continue;
+    T(k,LPAD,y,"500 28px "+LFONT,"#5d6e6a");
+    ctx.font="600 32px "+LFONT;
+    const ls=lineWrap(ctx,v,inner-190);
+    ls.forEach((l,i)=>T(l,LPAD+190,y+i*46,"600 32px "+LFONT,"#17211f"));
+    y+=ls.length*46+14;
+  }
+  if(c.qual){
+    y+=10;if(on){ctx.fillStyle="#d8e2df";ctx.fillRect(LPAD,y,inner,2)}
+    y+=46;T("投標資格",LPAD,y,"700 32px "+LFONT,"#0f7a64");y+=48;
+    ctx.font="400 28px "+LFONT;
+    let ls=lineWrap(ctx,c.qual,inner);const MAX=7;
+    if(ls.length>MAX){
+      ls=ls.slice(0,MAX);const tail="…（完整內容見採購網）";let last=ls[MAX-1];
+      while(last&&ctx.measureText(last+tail).width>inner)last=last.slice(0,-1);
+      ls[MAX-1]=last+tail;
+    }
+    ls.forEach(l=>{T(l,LPAD,y,"400 28px "+LFONT,"#33423f");y+=44});
+  }
+  y+=30;R(0,y,LW,96,"#eef3f1");
+  T("資料來源：政府電子採購網",LPAD,y+58,"400 26px "+LFONT,"#5d6e6a");
+  return y+96;
+}
+function lineCanvas(c){
+  const cv=document.createElement("canvas");cv.width=LW;
+  const ctx=cv.getContext("2d");
+  cv.height=lineDraw(ctx,c,false);
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,LW,cv.height);ctx.textBaseline="alphabetic";
+  lineDraw(ctx,c,true);return cv;
+}
+function lineButton(c,box){
+  const b=el("button","act alt","產生 LINE 圖（給合夥人）");b.type="button";
+  const out=el("div","lineout");let url="";
+  b.onclick=()=>lineCanvas(c).toBlob(blob=>{
+    if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(blob);
+    const img=el("img");img.src=url;img.alt="LINE 圖";
+    const a=el("a","act","下載 JPG");a.href=url;a.download=c.id+".jpg";
+    out.replaceChildren(el("p","note","長按圖片可儲存或分享；電腦請按下載。"),img,a);
+    img.scrollIntoView({behavior:"smooth",block:"nearest"});
+  },"image/jpeg",0.92);
+  return [b,out];
+}
 function detail(c){
   const box=$("detail");
   if(!c){box.replaceChildren(el("div","empty","選一個案件看內容"));return}
@@ -382,6 +467,7 @@ function detail(c){
   const acts=el("div","acts");
   if(c.src==="pcc"){
     [link("查看政府採購網原始公告",c.source),link("到 Notion 看完整內容",c.url,true)].forEach(a=>a&&acts.append(a));
+    acts.append(...lineButton(c));
   }else{
     [link(c.files?`到 Notion 看附件（${c.files}）`:"到 Notion 看完整內容",c.url)].forEach(a=>a&&acts.append(a));
   }
