@@ -45,11 +45,17 @@ jobs:
               MISSING+="・${JOB}"$'\n'
             fi
           done
+          # 投標日曆每小時跑：當天一次都沒成功，截止異動就沒人在看
+          OK=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=bid-calendar.yml --status success \
+            --created "${SINCE}..${UNTIL}" --limit 1 --json databaseId -q 'length')
+          if [ "$OK" = "0" ]; then
+            MISSING+="・投標截止日曆"$'\n'
+          fi
           if [ -z "$MISSING" ]; then
             echo "${DAY} 台塑與 PCC 都已成功歸檔"
             exit 0
           fi
-          MSG="⚠️ ${DAY} 到目前為止，以下歸檔還沒有成功紀錄：
+          MSG="⚠️ ${DAY} 到目前為止，以下排程還沒有成功紀錄：
           ${MISSING}可能是排程沒觸發、執行失敗或還在執行中。
           ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/workflows/automation.yml"
           curl -sS --fail --max-time 30 \

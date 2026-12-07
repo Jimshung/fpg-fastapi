@@ -22,6 +22,12 @@ jobs:
       FPG_PASSWORD: ${{ secrets.FPG_PASSWORD }}
       GOOGLE_SA_KEY: ${{ secrets.GOOGLE_SA_KEY }}
       GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+      # 待投提醒：沒設 GOOGLE_PENDING_CALENDAR_ID 就整段略過
+      GOOGLE_PENDING_CALENDAR_ID: ${{ secrets.GOOGLE_PENDING_CALENDAR_ID }}
+      # 追蹤的類別代號（見 bid_pending.CATEGORIES），例 ABC；空白代表只看 Notion 勾選
+      BID_CATEGORIES: ${{ vars.BID_CATEGORIES }}
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       TZ: Asia/Taipei

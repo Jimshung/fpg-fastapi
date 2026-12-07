@@ -80,6 +80,8 @@ python -m app.scripts.run_history_ledger --dry-run
 # 投標截止日曆：已投標未截止的案件 → Google 日曆（含投標金額）；截止時間被改或案件消失時發 Telegram
 # Actions 的 bid-calendar.yml 平日每小時跑（cron-job.org 觸發）；需 GOOGLE_SA_KEY、GOOGLE_CALENDAR_ID 兩個 secret
 python -m app.scripts.run_bid_calendar --dry-run
+# 待投提醒：secret GOOGLE_PENDING_CALENDAR_ID（「台塑待投」日曆）、variable BID_CATEGORIES（類別代號）；
+# Notion 案件頁勾「想投」加入、「不投」排除
 python -m app.scripts.demo_bid_calendar                              # 假資料示範，不連網
 
 # 台塑公告信：寄出 Notion 裡還沒寄過的案件（附件解壓後夾帶）

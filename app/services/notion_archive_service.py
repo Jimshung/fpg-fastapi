@@ -87,6 +87,9 @@ class NotionArchiveService(
             "報價時間": {"rich_text": {}},
             "合約簽章": {"rich_text": {}},
             "報價資料": {"rich_text": {}},
+            # 投標日曆用：手動勾選要不要提醒
+            "想投": {"checkbox": {}},
+            "不投": {"checkbox": {}},
             "狀態": {
                 "select": {
                     "options": [
