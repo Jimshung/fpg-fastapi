@@ -77,6 +77,11 @@ python -m app.scripts.run_contract_archive                           # 全部（
 # 報過價、Notion 卻沒有案件頁的案子會一併補建（案件類型標「歷史補建」，之後可跑 run_bid_history 存報價單截圖）
 python -m app.scripts.run_history_ledger --dry-run
 
+# 投標截止日曆：已投標未截止的案件 → Google 日曆（含投標金額）；截止時間被改或案件消失時發 Telegram
+# Actions 的 bid-calendar.yml 平日每小時跑（cron-job.org 觸發）；需 GOOGLE_SA_KEY、GOOGLE_CALENDAR_ID 兩個 secret
+python -m app.scripts.run_bid_calendar --dry-run
+python -m app.scripts.demo_bid_calendar                              # 假資料示範，不連網
+
 # 台塑公告信：寄出 Notion 裡還沒寄過的案件（附件解壓後夾帶）
 python -m app.scripts.run_mail_digest --dry-run --out /tmp/mail   # 只組信，不寄、不改 Notion
 python -m app.scripts.run_mail_digest

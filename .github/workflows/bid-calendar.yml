@@ -1,0 +1,52 @@
+name: 投標截止日曆 (FPG → Google 日曆)
+
+# 平日 08:00–17:00 每小時一次，由 cron-job.org 呼叫 workflow_dispatch
+# （GitHub schedule 常延後數小時，抓不到提早截止）。紀錄是公開的，不可印出案號、金額。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bid-calendar
+
+jobs:
+  sync:
+    name: 同步投標日曆
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LOGIN_URL: ${{ secrets.LOGIN_URL }}
+      FPG_USERNAME: ${{ secrets.FPG_USERNAME }}
+      FPG_PASSWORD: ${{ secrets.FPG_PASSWORD }}
+      GOOGLE_SA_KEY: ${{ secrets.GOOGLE_SA_KEY }}
+      GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: 同步日曆
+        run: python -m app.scripts.run_bid_calendar
+
+      - name: 同步失敗通知
+        if: failure()
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message: |
+            ⚠️ 投標日曆這次沒有同步成功，截止時間異動可能沒偵測到
+            Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
