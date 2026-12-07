@@ -116,10 +116,26 @@ def test_blocks_and_section_ids_touch_only_this_contract():
 
 
 def test_client_never_sends_sign_action():
-    # 合約詳細頁有「執行簽章」(goSign)：程式只讀、只下載，絕不送出
+    # 合約詳細頁有「執行簽章」(goSign)：程式只讀、只下載，絕不送出（檢查組成 client 的每個模組）
     import inspect
 
-    from app.services import fpg_http_client
+    from app.services.fpg_http_client import FpgHttpClient
 
-    src = inspect.getsource(fpg_http_client)
-    assert "goSign" not in src and "goPdfData" not in src
+    modules = {inspect.getmodule(cls) for cls in FpgHttpClient.__mro__ if cls is not object}
+    assert len(modules) == 5
+    for module in modules:
+        src = inspect.getsource(module)
+        assert "goSign" not in src and "goPdfData" not in src, module.__name__
+
+
+def test_only_claim_module_submits_to_fpg():
+    import inspect
+
+    from app.services.fpg_http_client import FpgHttpClient
+
+    senders = {
+        inspect.getmodule(cls).__name__.rsplit(".", 1)[-1]
+        for cls in FpgHttpClient.__mro__
+        if cls is not object and "goSave" in inspect.getsource(inspect.getmodule(cls))
+    }
+    assert senders == {"fpg_claim_client"}
