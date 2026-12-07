@@ -81,11 +81,12 @@ def quoted_events(overview: dict) -> list[dict]:
     ]
 
 
-def lists_complete(overview: dict) -> bool:
+def lists_complete(overview: dict, columns: tuple[str, ...] = ("quoted",)) -> bool:
     """清單筆數是否和首頁數字一致；不一致時不能把「沒看到」當成消失。"""
     return all(
-        sum(c["col"] == "quoted" for c in overview[ch]["cases"])
-        >= sum(s["quoted"] for s in overview[ch]["suppliers"])
+        sum(c["col"] == col for c in overview[ch]["cases"])
+        >= sum(s.get(col, 0) for s in overview[ch].get("suppliers", []))
+        for col in columns
         for ch in CHANNELS
         if ch in overview
     )

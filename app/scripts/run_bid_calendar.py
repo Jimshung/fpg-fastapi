@@ -16,8 +16,11 @@ import aiohttp
 
 from app.core.config import settings
 from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
+from app.services.bid_pending import keywords_for, morning_summary, pending_events, plan_pending
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.google_calendar import GoogleCalendar
+from app.services.notion_archive_service import NotionArchiveService
+from app.services.notion_pending import load_case_infos
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +41,28 @@ async def apply(calendar: GoogleCalendar, changes: list[Change]) -> None:
         await calendar.upsert(change.event)
 
 
+async def sync_pending(key: str, calendar_id: str, overview: dict, now: datetime, dry_run: bool) -> None:
+    """還沒投、但想投的案件 → 「台塑待投」日曆；08 點那次另發摘要。"""
+    async with NotionArchiveService() as notion:
+        if not dry_run:
+            await notion.ensure_schema()  # 第一次會多「想投」「不投」兩個勾選欄
+        infos = await load_case_infos(notion, (now - timedelta(days=1)).date().isoformat())
+    current = pending_events(overview, infos, keywords_for(os.environ.get("BID_CATEGORIES", "")))
+    complete = lists_complete(overview, ("unviewed", "viewed", "quoted"))
+    async with GoogleCalendar(key, calendar_id) as calendar:
+        existing = await calendar.list_events(now - timedelta(days=1))
+        changes, drop = plan_pending(overview, existing, current, now, complete)
+        logger.info("待投日曆：追蹤 %s 筆、移除 %s 筆、變動 %s",
+                    len(current), len(drop), dict(Counter(c.kind for c in changes)))
+        if dry_run:
+            return
+        await apply(calendar, changes)
+        for event_id in drop:
+            await calendar.delete(event_id)
+    if now.hour == 8 and (text := morning_summary(current, now)):
+        await send_telegram(text)
+
+
 async def run(args: argparse.Namespace) -> int:
     key = os.environ.get("GOOGLE_SA_KEY", "")
     calendar_id = os.environ.get("GOOGLE_CALENDAR_ID", "")
@@ -55,6 +80,9 @@ async def run(args: argparse.Namespace) -> int:
         logger.info("日曆現有 %s 筆、變動 %s", len(existing), dict(Counter(c.kind for c in changes)))
         if not args.dry_run:
             await apply(calendar, changes)
+    pending_id = os.environ.get("GOOGLE_PENDING_CALENDAR_ID", "")
+    if pending_id:
+        await sync_pending(key, pending_id, overview, now, args.dry_run)
     if not complete:
         logger.error("清單筆數和首頁數字對不起來，這次沒有檢查案件是否消失")
         return 1

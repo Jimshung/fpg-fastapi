@@ -56,7 +56,7 @@ class GoogleCalendar:
         async with self._http.request(method, url, **kwargs) as res:
             if res.status >= 400 and res.status != 409:
                 raise RuntimeError(f"Google 日曆 {method} 失敗 HTTP {res.status}")
-            return res.status, await res.json()
+            return res.status, {} if res.status == 204 else await res.json()
 
     async def list_events(self, since: datetime) -> list[dict]:
         """since 之後結束、由本程式建立的事件（手動新增的不碰）。"""
@@ -69,6 +69,9 @@ class GoogleCalendar:
                 break
             params["pageToken"] = token
         return [e for e in events if e.get("extendedProperties", {}).get("private", {}).get("case")]
+
+    async def delete(self, event_id: str) -> None:
+        await self._request("DELETE", f"{self._events}/{event_id}")
 
     async def upsert(self, event: dict) -> None:
         status, _ = await self._request("POST", self._events, json=event)
