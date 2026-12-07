@@ -1,0 +1,79 @@
+"""已投標、未截止的案件同步到 Google 日曆；截止時間被改或案件消失時發 Telegram。
+
+python -m app.scripts.run_bid_calendar --dry-run   # 只讀不寫，只印各類筆數
+執行紀錄是公開的：不可印出案號、金額。
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+from collections import Counter
+from datetime import datetime, timedelta
+
+import aiohttp
+
+from app.core.config import settings
+from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
+from app.services.fpg_http_client import FpgHttpClient
+from app.services.google_calendar import GoogleCalendar
+
+logger = logging.getLogger(__name__)
+
+
+async def send_telegram(text: str) -> None:
+    url = f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/sendMessage"
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=30)) as http:
+        async with http.post(url, data={"chat_id": settings.TELEGRAM_CHAT_ID, "text": text}) as res:
+            if res.status != 200:
+                raise RuntimeError(f"Telegram 傳送失敗 HTTP {res.status}")
+
+
+async def apply(calendar: GoogleCalendar, changes: list[Change]) -> None:
+    for change in changes:
+        # 先通知再寫日曆：通知失敗時日曆維持舊值，下一次會再偵測到
+        if change.message:
+            await send_telegram(change.message)
+        await calendar.upsert(change.event)
+
+
+async def run(args: argparse.Namespace) -> int:
+    key = os.environ.get("GOOGLE_SA_KEY", "")
+    calendar_id = os.environ.get("GOOGLE_CALENDAR_ID", "")
+    if not (key and calendar_id and settings.TELEGRAM_BOT_TOKEN and settings.TELEGRAM_CHAT_ID):
+        logger.error("請設定 GOOGLE_SA_KEY / GOOGLE_CALENDAR_ID / TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID")
+        return 2
+    async with FpgHttpClient(login_retries=args.login_retries) as fpg:
+        await fpg.login()
+        overview = await fpg.fetch_bid_overview()
+    now = datetime.now(TAIPEI)
+    complete = lists_complete(overview)
+    async with GoogleCalendar(key, calendar_id) as calendar:
+        existing = await calendar.list_events(now - timedelta(days=1))
+        changes = diff_events(existing, quoted_events(overview), now, complete)
+        logger.info("日曆現有 %s 筆、變動 %s", len(existing), dict(Counter(c.kind for c in changes)))
+        if not args.dry_run:
+            await apply(calendar, changes)
+    if not complete:
+        logger.error("清單筆數和首頁數字對不起來，這次沒有檢查案件是否消失")
+        return 1
+    return 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="投標截止時間 → Google 日曆")
+    parser.add_argument("--dry-run", action="store_true", help="不寫日曆、不發通知")
+    parser.add_argument("--login-retries", type=int, default=6)
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    try:
+        code = asyncio.run(run(parser.parse_args()))
+    except Exception as exc:  # noqa: BLE001
+        # 只印類型與自訂訊息：其他例外內容可能帶案號或網址
+        logger.error("同步失敗：%s %s", type(exc).__name__, exc if type(exc) is RuntimeError else "")
+        code = 1
+    raise SystemExit(code)
+
+
+if __name__ == "__main__":
+    main()
