@@ -49,14 +49,13 @@ def to_rich_text(text: str) -> list[dict]:
     return [{"type": "text", "text": {"content": text[i : i + _CHUNK]}} for i in range(0, len(text), _CHUNK)]
 
 
-def read_text(page: dict) -> str:
-    prop = (page.get("properties") or {}).get(LEDGER_PROPERTY) or {}
-    return "".join(t.get("plain_text") or "" for t in prop.get("rich_text") or [])
-
-
-def page_title(page: dict) -> str:
-    prop = (page.get("properties") or {}).get("標售案號") or {}
-    return "".join(t.get("plain_text") or "" for t in prop.get("title") or [])
+def parse_json(text: str) -> dict:
+    """欄位內容轉回 dict；空的或壞掉的回傳 {}。"""
+    try:
+        data = json.loads(text) if text else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 async def load_ledger(notion: NotionArchiveService) -> tuple[list[dict], dict]:
@@ -68,11 +67,11 @@ async def load_ledger(notion: NotionArchiveService) -> tuple[list[dict], dict]:
     stats: dict = {}
     for page in pages:
         try:
-            data = json.loads(read_text(page))
+            data = json.loads(source.prop_text(page, LEDGER_PROPERTY))
         except ValueError:
             logger.warning("報價資料 JSON 壞掉，略過一頁")
             continue
-        if page_title(page) == STATS_TITLE:
+        if source.prop_text(page, "標售案號") == STATS_TITLE:
             stats = data
         elif isinstance(data, dict) and data.get("id"):
             entries.append(data)

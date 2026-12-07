@@ -1,6 +1,6 @@
-import json
-
-from app.services.notion_ledger import dump, ledger_entry, read_text, to_rich_text
+from app.scripts.run_history_ledger import entry_text
+from app.services.notion_ledger import dump, ledger_entry, parse_json, to_rich_text
+from app.services.notion_mail_source import prop_text
 from app.services.site_data import merge_ledger, merge_missed
 
 
@@ -14,8 +14,8 @@ def test_chunks_roundtrip():
     text = dump({**entry, "pad": "字" * 5000})
     chunks = to_rich_text(text)
     assert all(len(c["text"]["content"]) <= 1800 for c in chunks)
-    page = {"properties": {"報價資料": {"rich_text": [{"plain_text": c["text"]["content"]} for c in chunks]}}}
-    assert json.loads(read_text(page))["id"] == "A-1"
+    page = {"properties": {"報價資料": {"type": "rich_text", "rich_text": [{"plain_text": c["text"]["content"]} for c in chunks]}}}
+    assert parse_json(prop_text(page, "報價資料"))["id"] == "A-1"
 
 
 def test_merge_missed_live_wins_and_start_month_max():
@@ -39,3 +39,8 @@ def test_merge_ledger_keeps_old_and_live_wins():
 def test_merge_ledger_without_live_history():
     out = merge_ledger({}, [q("O-1")], {}, "2026-12-02")
     assert len(out["history"]["quoted"]) == 1
+
+
+def test_entry_text_keeps_saved_win():
+    saved = dump(ledger_entry(q("A-1"), {"date": "2026-02-01", "ch": "gen"}))
+    assert entry_text(q("A-1"), None, saved) == saved
