@@ -5,13 +5,13 @@ goListWithStatus(form,'<blocid>','<狀態>') 連結。純函式，不連網。
 """
 from __future__ import annotations
 
-import html as htmllib
 import re
 from dataclasses import asdict, dataclass
 
+from app.services.html_text import cell_text
+
 _ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
 _CELL_RE = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"goListWithStatus\([^,]+,\s*'([^']*)'\s*,\s*'([^']*)'")
 COLUMNS = ("unviewed", "viewed", "quoted")
 
@@ -32,18 +32,13 @@ class SupplierOverview:
         return out
 
 
-def _text(cell: str) -> str:
-    text = htmllib.unescape(_TAG_RE.sub(" ", cell)).replace("\xa0", " ")
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def parse_bid_overview(html: str) -> list[SupplierOverview]:
     rows: list[SupplierOverview] = []
     for row in _ROW_RE.findall(html):
         cells = _CELL_RE.findall(row)
         if len(cells) != 5:
             continue
-        texts = [_text(c) for c in cells]
+        texts = [cell_text(c) for c in cells]
         if not all(t.isdigit() for t in (texts[0], texts[2], texts[3], texts[4])):
             continue  # 表頭或不相干的表格
         if not texts[1]:

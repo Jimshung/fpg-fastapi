@@ -5,13 +5,13 @@
 """
 from __future__ import annotations
 
-import html as htmllib
 import re
 from dataclasses import asdict, dataclass
 
+from app.services.html_text import cell_text
+
 _ROW_RE = re.compile(r"<tr\s+bgcolor=\"?(#?\w+)\"?\s*>(.*?)</tr>", re.S | re.I)
 _CELL_RE = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _ID_RE = re.compile(r"^([A-Za-z0-9]+-[A-Za-z0-9]+)/(\d+)$")
 _DAY_RE = re.compile(r"(\d{4})/(\d{2})/(\d{2})")
@@ -43,11 +43,6 @@ class BidListRow:
         return asdict(self)
 
 
-def _text(cell: str) -> str:
-    text = htmllib.unescape(_TAG_RE.sub(" ", cell.replace("<br>", " "))).replace("\xa0", " ")
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def _day(raw: str) -> str:
     m = _DAY_RE.search(raw)
     return f"{m[1]}-{m[2]}-{m[3]}" if m else ""
@@ -57,7 +52,7 @@ def parse_bid_list(html: str) -> list[BidListRow]:
     rows: list[BidListRow] = []
     # 頁面把「標售供應商」欄註解掉了，不先去掉會多算一欄
     for bg, body in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
-        cells = [_text(c) for c in _CELL_RE.findall(body)]
+        cells = [cell_text(c) for c in _CELL_RE.findall(body)]
         if len(cells) != 7 or not cells[0].isdigit():
             continue
         ident = _ID_RE.match(cells[1])

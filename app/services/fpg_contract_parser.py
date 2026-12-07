@@ -9,14 +9,14 @@
 """
 from __future__ import annotations
 
-import html as htmllib
 import re
 from dataclasses import asdict, dataclass, replace
+
+from app.services.html_text import cell_text
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
 _CELL_RE = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
 _DETAIL_RE = re.compile(
     r"goDetail\(\s*this\.form\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'"
 )
@@ -57,11 +57,6 @@ class ContractRow:
         return asdict(self)
 
 
-def _text(cell: str) -> str:
-    text = htmllib.unescape(_TAG_RE.sub(" ", cell)).replace("\xa0", " ")
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def _day(raw: str) -> str:
     m = _DAY_RE.search(raw)
     return f"{m[1]}-{m[2]}-{m[3]}" if m else ""
@@ -77,7 +72,7 @@ def parse_contract_list(html: str) -> list[ContractRow]:
     rows: list[ContractRow] = []
     for body in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
         btn = _DETAIL_RE.search(body)
-        cells = [_text(c) for c in _CELL_RE.findall(body)]
+        cells = [cell_text(c) for c in _CELL_RE.findall(body)]
         if not btn or len(cells) < 8 or not cells[0].isdigit():
             continue
         blocid, dpid, cntrno, cntrbno = btn.groups()
@@ -102,7 +97,7 @@ def parse_signed_list(html: str) -> list[ContractRow]:
     rows: list[ContractRow] = []
     for body in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
         btn = _DOWNLOAD_RE.search(body)
-        cells = [_text(c) for c in _CELL_RE.findall(body)]
+        cells = [cell_text(c) for c in _CELL_RE.findall(body)]
         if not btn or len(cells) < 8 or not cells[0].isdigit():
             continue
         blocid, dpid, cntrbno, ntidat, pdf_name = btn.groups()

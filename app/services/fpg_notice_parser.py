@@ -7,14 +7,14 @@
 """
 from __future__ import annotations
 
-import html as htmllib
 import re
 from dataclasses import asdict, dataclass
+
+from app.services.html_text import cell_text
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _ROW_RE = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.S | re.I)
 _CELL_RE = re.compile(r"<td\b[^>]*>(.*?)</td>", re.S | re.I)
-_TAG_RE = re.compile(r"<[^>]+>")
 _LINK_RE = re.compile(r"goListWithStatus\([^,]+,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)")
 _ID_RE = re.compile(r"^([A-Za-z0-9]+-[A-Za-z0-9]+)(?:-[A-Za-z0-9]{2})?/(\d+)$")
 _DAY_RE = re.compile(r"(\d{4})/(\d{2})/(\d{2})")
@@ -33,11 +33,6 @@ class NoticeRow:
         return asdict(self)
 
 
-def _text(cell: str) -> str:
-    text = htmllib.unescape(_TAG_RE.sub(" ", cell)).replace("\xa0", " ")
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def _day(raw: str) -> str:
     m = _DAY_RE.search(raw)
     return f"{m[1]}-{m[2]}-{m[3]}" if m else ""
@@ -54,7 +49,7 @@ def parse_notice_links(html: str) -> list[tuple[str, str]]:
 def parse_notice_list(html: str) -> list[NoticeRow]:
     rows: list[NoticeRow] = []
     for body in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
-        cells = [_text(c) for c in _CELL_RE.findall(body)]
+        cells = [cell_text(c) for c in _CELL_RE.findall(body)]
         if len(cells) < 5 or not cells[0].isdigit():
             continue
         ident = _ID_RE.match(cells[3])
