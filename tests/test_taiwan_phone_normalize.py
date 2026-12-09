@@ -43,3 +43,10 @@ def test_ac_case_passes_after_bad_extension() -> None:
 
 def test_mainland_prefix_still_skipped() -> None:
     assert not is_taiwan_sale("NA-UT0CZ7", "04-26992900-362")
+
+
+def test_parenthesized_area_code() -> None:
+    """RP-UT00L6 電話寫成 (05)6990396，曾被誤判成非台灣案而漏抓。"""
+    assert normalize_phone("(05)6990396") == "05-6990396"
+    assert is_taiwan_sale("RP-UT00L6", "(05)6990396")
+    assert is_taiwan_sale("RP-UT00L6", "(05) 699-0396")

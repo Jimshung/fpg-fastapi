@@ -29,3 +29,23 @@ def test_angle_brackets_in_summary_stay_literal() -> None:
     assert "<PBT" in digest or "PBT工程" in digest
     assert "Notion: https://notion.so/example" in digest
     assert digest.startswith("✅")
+
+
+def test_digest_lists_excluded_cases() -> None:
+    from app.models.case_record import CaseRecord
+
+    skipped = [
+        CaseRecord(tndsalno="LD-UT00Y1", inqcnt="01", plant_phone="478-2273"),
+        CaseRecord(tndsalno="LD-UT00Y1", inqcnt="01", plant_phone="478-2273"),
+        CaseRecord(tndsalno="NK-UT01P4", inqcnt="01", plant_phone=""),
+    ]
+    text = build_fpg_digest(
+        announce_label="2026/12/09", records=[], page_urls=[], ok=0, err=0,
+        elapsed_s=1, excluded=skipped,
+    )
+    assert "🚫 排除非台灣案（2）" in text
+    assert "・LD-UT00Y1  478-2273" in text
+    assert "・NK-UT01P4  (空)" in text
+    assert "排除" not in build_fpg_digest(
+        announce_label="x", records=[], page_urls=[], ok=0, err=0, elapsed_s=1
+    )
