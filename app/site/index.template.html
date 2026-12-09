@@ -32,6 +32,7 @@ button{cursor:pointer}
 header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:6px 0 10px}
 h1{font-size:22px;margin:0}
 .stamp{color:var(--muted);font-size:12px;font-family:var(--num)}
+.stamp .stale{color:var(--urgent);font-weight:700}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
 .seg button{border:0;background:none;border-radius:6px;padding:6px 14px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:700}
@@ -291,11 +292,25 @@ function overview(){
   });
   box.replaceChildren(...parts);
 }
+// 報價資料時間：平日 09–17 點超過 3 小時沒更新就標紅，提醒資料可能過期
+const STALE_MIN=180;
+function stampLine(box){
+  const fmt=t=>t.replace("T"," ").slice(5,16);
+  const parts=[DATA&&DATA.generatedAt?"網頁 "+fmt(DATA.generatedAt):""];
+  if(OVD&&OVD.at){
+    const age=(Date.now()-Date.parse(OVD.at))/6e4;
+    const tp=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Taipei",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+    const wd=tp.find(p=>p.type==="weekday").value,hr=+tp.find(p=>p.type==="hour").value;
+    const busy=!["Sat","Sun"].includes(wd)&&hr>=9&&hr<17;
+    const span=el("span",busy&&age>STALE_MIN?"stale":null,"報價 "+fmt(OVD.at));
+    box.replaceChildren(...[parts[0],parts[0]?" ｜ ":"",span].filter(x=>x!==""));
+  }else box.textContent=parts[0]+(parts[0]?" ｜ ":"")+(OVD===undefined||OVD===null?"報價資料未取得":"");
+}
 function render(){
   overview();
   document.querySelectorAll("[data-src]").forEach(b=>b.setAttribute("aria-pressed",!st.q.trim()&&b.dataset.src===st.src));
   $("soon").setAttribute("aria-pressed",st.soon);$("fav").setAttribute("aria-pressed",st.fav);
-  $("stamp").textContent=DATA&&DATA.generatedAt?"更新 "+DATA.generatedAt.replace("T"," ").slice(5,16):"";
+  stampLine($("stamp"));
   const dueN=CASES.filter(c=>c.src===st.src&&isDue(c)).length;
   const tb=el("button","day"+(dueN?"":" zero"));tb.setAttribute("aria-pressed",!st.q.trim()&&!st.fav&&!st.soon&&st.today);
   tb.append(el("b",null,"今日截止"),el("small",null,`${md(TODAY)}・${dueN} 案`));
@@ -773,7 +788,7 @@ function renderOpen(){
   $("stlist").replaceChildren(...(rows.length?rows.map(stCard):[el("div","empty","沒有符合的案件。")]));
 }
 function renderStatus(){
-  $("ststamp").textContent=OVD&&OVD.at?"統計 "+OVD.at.replace("T"," ").slice(5,16):"";
+  stampLine($("ststamp"));
   const unseen=WINS.filter(w=>!w.seen&&(Date.parse(TODAY+"T00:00:00Z")-Date.parse(w.date+"T00:00:00Z"))<=90*864e5);
   const bar=$("winalert");bar.hidden=!unseen.length;
   if(unseen.length)bar.textContent=`🏆 近 90 天有 ${unseen.length} 筆得標通知還沒檢視（最新 ${md(unseen.map(w=>w.date).sort().pop())}）→ 看得標清單`;

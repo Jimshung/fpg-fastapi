@@ -54,3 +54,20 @@ def test_incomplete_list():
 def test_total_unknown_when_amount_missing():
     assert quote_total(None) is None
     assert quote_total({"items": [{"price": "1", "amount": None}]}) is None
+
+
+def test_report_changed_writes_flag(tmp_path, monkeypatch):
+    from app.scripts.run_bid_calendar import report_changed
+
+    out = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    report_changed(True)
+    report_changed(False)
+    assert out.read_text() == "changed=true\nchanged=false\n"
+
+
+def test_report_changed_without_github_output(monkeypatch):
+    from app.scripts.run_bid_calendar import report_changed
+
+    monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
+    report_changed(True)  # 本機執行不報錯
