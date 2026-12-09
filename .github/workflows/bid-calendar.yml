@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: write  # 日曆有變動時觸發網頁重建
 
 concurrency:
   group: bid-calendar
@@ -43,7 +44,17 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: 同步日曆
+        id: sync
         run: python -m app.scripts.run_bid_calendar
+
+      # 報價或截止時間有變動才重建網頁，讓網頁和日曆一致。
+      # 同步中途失敗（如清單不完整）時日曆可能已寫入，所以用 always()。
+      - name: 觸發網頁重建
+        if: always() && steps.sync.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}"
 
       - name: 同步失敗通知
         if: failure()

@@ -20,7 +20,9 @@ def test_proxy_settings_are_read_from_env_file(monkeypatch, tmp_path):
     for name in ("PCC_PROXY_URL", "PCC_PROXY_KEY"):
         monkeypatch.delenv(name, raising=False)
     env_file = tmp_path / ".env"
+    # Settings 有三個必填欄位；測試自備假值，不依賴本機或 CI 的環境變數
     env_file.write_text(
+        "LOGIN_URL=https://example.invalid/login\nFPG_USERNAME=u\nFPG_PASSWORD=p\n"
         "PCC_PROXY_URL=https://example.invalid/exec\nPCC_PROXY_KEY=dummy-key\n"
     )
     monkeypatch.setattr(

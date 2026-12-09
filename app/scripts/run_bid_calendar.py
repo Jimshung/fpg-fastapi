@@ -33,6 +33,14 @@ async def send_telegram(text: str) -> None:
                 raise RuntimeError(f"Telegram 傳送失敗 HTTP {res.status}")
 
 
+def report_changed(changed: bool) -> None:
+    """告訴 workflow 這次日曆有沒有變動（有才需要重建網頁）。只寫旗標，不含案件內容。"""
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(f"changed={'true' if changed else 'false'}\n")
+
+
 async def apply(calendar: GoogleCalendar, changes: list[Change]) -> None:
     for change in changes:
         # 先通知再寫日曆：通知失敗時日曆維持舊值，下一次會再偵測到
@@ -80,6 +88,7 @@ async def run(args: argparse.Namespace) -> int:
         logger.info("日曆現有 %s 筆、變動 %s", len(existing), dict(Counter(c.kind for c in changes)))
         if not args.dry_run:
             await apply(calendar, changes)
+            report_changed(bool(changes))
     pending_id = os.environ.get("GOOGLE_PENDING_CALENDAR_ID", "")
     if pending_id:
         await sync_pending(key, pending_id, overview, now, args.dry_run)
