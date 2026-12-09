@@ -21,6 +21,10 @@ on:
           - fpg
           - pcc
         default: all
+      date:
+        description: "FPG 補跑的公告日 YYYY/MM/DD（留空＝今天）"
+        type: string
+        default: ""
       attempt:
         description: "PCC 自動重跑的第幾次嘗試（內部使用，手動請留 1）"
         type: string
@@ -51,6 +55,7 @@ jobs:
       ENABLE_TELEGRAM_NOTIFY: "true"
       TZ: Asia/Taipei
       ACTIONS_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      INPUT_DATE: ${{ inputs.date }}
     timeout-minutes: 45
 
     steps:
@@ -74,13 +79,17 @@ jobs:
           START_TIME=$(date +%s)
           DIGEST_FILE=telegram_digest.txt
           mkdir -p app/utils/screenshots/archive_downloads
+          DATE_ARG=""
+          if [[ "$INPUT_DATE" =~ ^[0-9]{4}/[0-9]{2}/[0-9]{2}$ ]]; then
+            DATE_ARG="--date $INPUT_DATE"
+          fi
 
           EXIT_CODE=1
           for ATTEMPT in 1 2 3; do
             echo "===== FPG archive attempt ${ATTEMPT}/3 ====="
             # 預設略過桌面 view 調整，避免 Views API 偶發失敗中斷歸檔
             set +e
-            python -m app.scripts.run_archive --skip-notion-view --digest-file "$DIGEST_FILE" 2>&1 | tee -a archive.log
+            python -m app.scripts.run_archive --skip-notion-view --digest-file "$DIGEST_FILE" ${DATE_ARG} 2>&1 | tee -a archive.log
             EXIT_CODE=${PIPESTATUS[0]}
             set -e
             if [ "$EXIT_CODE" -eq 0 ]; then
