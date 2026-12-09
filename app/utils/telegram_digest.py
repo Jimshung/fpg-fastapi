@@ -97,6 +97,26 @@ def build_fpg_failure_digest(
     return _fit(lines)
 
 
+def _append_excluded(
+    lines: list[str],
+    excluded: Sequence[CaseRecord] | None,
+    max_items: int,
+) -> None:
+    """被判成非台灣案而沒入庫的案子（每案號一行），讓誤判能被當天發現。"""
+    seen: dict[str, str] = {}
+    for record in excluded or []:
+        seen.setdefault(record.tndsalno, record.plant_phone or "(空)")
+    if not seen:
+        return
+    lines.append("")
+    lines.append(f"🚫 排除非台灣案（{len(seen)}）：電話非台灣格式")
+    items = list(seen.items())
+    for case_id, phone in items[:max_items]:
+        lines.append(f"・{case_id}  {phone}")
+    if len(items) > max_items:
+        lines.append(f"…另有 {len(items) - max_items} 筆見 Actions log")
+
+
 def build_fpg_digest(
     *,
     announce_label: str,
@@ -107,6 +127,7 @@ def build_fpg_digest(
     elapsed_s: float,
     max_items: int = MAX_ITEMS,
     shells: Sequence[CaseRecord] | None = None,
+    excluded: Sequence[CaseRecord] | None = None,
     actions_url: str | None = None,
 ) -> str:
     shell_list = list(shells) if shells is not None else [
@@ -159,6 +180,8 @@ def build_fpg_digest(
         remaining = len(visible_pairs) - len(shown)
         if remaining > 0:
             lines.append(f"…其餘 {remaining} 筆見 Notion／Actions log")
+
+    _append_excluded(lines, excluded, max_items)
 
     if not success:
         _append_actions_link(lines, actions_url)

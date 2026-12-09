@@ -91,6 +91,7 @@ def _emit_digest(
     err: int,
     elapsed_s: float,
     shells: list | None = None,
+    excluded: list | None = None,
 ) -> None:
     urls = [(p or {}).get("url") if p else None for p in pages]
     text = build_fpg_digest(
@@ -101,6 +102,7 @@ def _emit_digest(
         err=err,
         elapsed_s=elapsed_s,
         shells=shells,
+        excluded=excluded,
     )
     write_digest(text, path)
     logger.info("已寫入 Telegram digest → %s（%s 字）", path, len(text))
@@ -119,6 +121,7 @@ async def run_archive(args: argparse.Namespace) -> int:
 
     records = []
     pages: list = []
+    excluded: list = []
 
     try:
         async with FpgHttpClient() as fpg, NotionArchiveService() as notion:
@@ -126,6 +129,7 @@ async def run_archive(args: argparse.Namespace) -> int:
             bases = await fpg.search_bulletin_by_announce_date(start, end)
             if not args.include_mainland:
                 bases, skipped = filter_taiwan_cases(bases)
+                excluded = skipped
                 logger.info(
                     "台灣案篩選：保留 %s、排除大陸/非台灣 %s",
                     len(bases),
@@ -232,6 +236,7 @@ async def run_archive(args: argparse.Namespace) -> int:
         err=err,
         elapsed_s=elapsed,
         shells=shells,
+        excluded=excluded,
     )
     return 0 if err == 0 else 1
 
