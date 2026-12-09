@@ -251,6 +251,7 @@ function duePill(c){
 }
 const searchText=c=>[c.id,c.org,c.name,c.group,c.type,c.place,c.pickup,c.contact,c.quality,c.notes,c.qual,c.openPlace,
   ...(c.items||[]).map(i=>i[0]),...(c.att||[]).map(f=>f.name)].filter(Boolean).join(" ").toLowerCase();
+const isPast=c=>left(c.due)!==null&&left(c.due)<0;
 function visible(){
   const q=st.q.trim().toLowerCase();
   // 有輸入關鍵字就是全部搜尋：不分公告日，台塑與政府變賣一起找
@@ -259,7 +260,13 @@ function visible(){
     &&(!st.area||c.group===st.area)
     &&(!st.soon||(left(c.due)!==null&&left(c.due)>=0&&left(c.due)<=3))
     &&(!q||searchText(c).includes(q)))
-    .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.dueTime||"").localeCompare(b.dueTime||"")||a.id.localeCompare(b.id));
+    .sort((a,b)=>{
+      // 全部搜尋：未截止的在前（快截止的先），已截止的排後面（最近截止的先）
+      const ea=q&&isPast(a),eb=q&&isPast(b);
+      if(ea!==eb)return ea?1:-1;
+      const o=(a.due||"9999").localeCompare(b.due||"9999")||(a.dueTime||"").localeCompare(b.dueTime||"");
+      return (ea?-o:o)||a.id.localeCompare(b.id);
+    });
 }
 const OV=[["gen","標案管理"],["cmp","競標管理"]];
 const OVD=DATA&&DATA.overview;
@@ -301,7 +308,7 @@ function render(){
   const areas=[...new Set(CASES.filter(c=>c.src===st.src).map(c=>c.group))].sort();
   $("area").replaceChildren(new Option(st.src==="pcc"?"全部地區":"全部公司",""),...areas.map(a=>new Option(a,a)));$("area").value=st.area;
   const rows=visible();
-  $("count").textContent=`${st.q.trim()?`全部搜尋（近 ${days.length} 天公告${st.fav?"・只看收藏":""}${st.soon?"・3 天內截止":""}）`:st.fav?"收藏的案件（不分日期）":st.soon?"3 天內截止（不分公告日）":st.today?md(TODAY)+" 今日截止":md(st.day)+" 公告"}　${rows.length} 案，依截止時間排序`;
+  $("count").textContent=`${st.q.trim()?`全部搜尋（近 ${days.length} 天公告${st.fav?"・只看收藏":""}${st.soon?"・3 天內截止":""}）`:st.fav?"收藏的案件（不分日期）":st.soon?"3 天內截止（不分公告日）":st.today?md(TODAY)+" 今日截止":md(st.day)+" 公告"}　${rows.length} 案，${st.q.trim()?"未截止在前、已截止在後":"依截止時間排序"}`;
   $("list").replaceChildren(...(rows.length?rows.map(card):[el("div","empty",
     CASES.length?st.q.trim()?"沒有符合的案件。這裡只搜得到近期公告，更早的請到 Notion 找。":"沒有符合的案件，換一天或清除篩選看看。":"還沒有資料。歸檔完成後網頁會自動更新。")]));
   const cur=rows.find(c=>key(c)===st.sel)||(wide()?rows[0]:null);
