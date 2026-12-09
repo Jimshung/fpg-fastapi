@@ -128,6 +128,22 @@ def overview_payload(raw: dict, now: datetime) -> dict:
     return out
 
 
+def merge_contract_wins(wins: list[dict], contracts: list) -> list[dict]:
+    """得標通知漏掉的得標，用買賣合約書補上（有合約就代表得標；同案號已有通知就不重複）。
+
+    台塑網有些案子（例如多次詢價）合約已產生，得標通知清單卻沒有。合約沒有標案／競標之分，一律算標案管理。
+    """
+    out = list(wins)
+    have = {w["id"].upper() for w in out}
+    for c in contracts:
+        key = c.tndsalno.upper()
+        if key in have or not c.notice_date:
+            continue
+        have.add(key)
+        out.append({"ch": "gen", "id": c.tndsalno, "cnt": c.inqcnt, "date": c.notice_date, "seen": c.viewed, "seen_at": ""})
+    return out
+
+
 def merge_missed(stored: dict, live: dict, start_month: str) -> dict:
     """每月「看過沒報價」統計：台塑網現有的六個月優先；視窗起點那個月只有一部分在窗內，取較大值。"""
     out = {m: list(v) for m, v in (stored or {}).items()}

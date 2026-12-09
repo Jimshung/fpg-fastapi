@@ -189,3 +189,19 @@ def test_pcc_record_unit_unknown_when_not_stated():
     from app.services.site_data import pcc_record
 
     assert pcc_record(pcc_page())["priceUnit"] == ""
+
+
+def test_merge_contract_wins_fills_missing_notice_only():
+    from app.services.fpg_contract_parser import ContractRow
+    from app.services.site_data import merge_contract_wins
+
+    wins = [{"ch": "gen", "id": "03-UT1GN9", "cnt": "01", "date": "2026-12-01", "seen": False, "seen_at": ""}]
+    contracts = [
+        ContractRow("06-UT0PY0-04-00", "UT0PY0", "06", "00", "2026-12-09", viewed=False),
+        ContractRow("06-UT0PY0-04-01", "UT0PY0", "06", "01", "2026-12-09"),  # 同案另一批號：不重複
+        ContractRow("03-UT1GN9-01-00", "UT1GN9", "03", "00", "2026-11-30"),  # 已有得標通知：不重複
+    ]
+    out = merge_contract_wins(wins, contracts)
+    assert [w["id"] for w in out] == ["03-UT1GN9", "06-UT0PY0"]
+    assert out[1] == {"ch": "gen", "id": "06-UT0PY0", "cnt": "04", "date": "2026-12-09", "seen": False, "seen_at": ""}
+    assert wins[0]["id"] == "03-UT1GN9" and len(wins) == 1  # 不改動傳入的清單

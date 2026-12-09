@@ -34,6 +34,7 @@ from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypte
 from app.services.site_data import (
     TAIPEI,
     build_payload,
+    merge_contract_wins,
     merge_ledger,
     overview_payload,
     render_site,
@@ -120,6 +121,14 @@ async def fetch_overview() -> dict:
                 raw[key] = await fetch()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("%s取得失敗，網頁不顯示：%s", key, type(exc).__name__)
+        # 得標通知有時漏發：用買賣合約書補上；取不到就維持得標通知原樣
+        try:
+            contracts = await client.fetch_contracts()
+            before = len(raw.get("wins") or [])
+            raw["wins"] = merge_contract_wins(raw.get("wins") or [], contracts)
+            logger.info("合約書補得標：%s 筆", len(raw["wins"]) - before)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("合約書取得失敗，得標只看通知：%s", type(exc).__name__)
         return raw
 
 
