@@ -15,6 +15,19 @@ MAX_FILE_BYTES = 24 * 1024 * 1024  # 單檔上限（Cloudflare 靜態資產單�
 MAX_TOTAL_BYTES = 600 * 1024 * 1024  # 全部上限（目前約 70 MB，留餘裕）
 
 
+def big_notice(cases: list[dict]) -> str:
+    """附件太大沒放進網站的清單（給 Telegram）；沒有就回空字串。內容含案號與檔名，只能寫進私人通知，不能印在紀錄裡。"""
+    lines = []
+    for case in cases:
+        for att in case.get("att") or []:
+            if att.get("big"):
+                lines.append(f"・{case['id']} {att['name']}（{att['size'] / 1048576:.1f} MB）")
+    if not lines:
+        return ""
+    head = f"📎 {len(lines)} 個附件太大，網頁上只列檔名，要到 Notion 看（單檔上限 {MAX_FILE_BYTES // 1048576} MB）"
+    return "\n".join([head, *lines])
+
+
 def display_name(case_no: str, filename: str) -> str:
     """去掉信件用的案號前綴：02-XXXX_圖面.pdf → 圖面.pdf。"""
     prefix = f"{case_no}_"

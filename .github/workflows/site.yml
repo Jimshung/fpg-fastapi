@@ -56,6 +56,34 @@ jobs:
       - name: 產生加密網頁
         run: python -m app.scripts.build_site --out site
 
+      # 有附件太大沒放進網站就發 Telegram；同一份清單只通知一次（用 cache 記住，不然日曆異動重建時會一直吵）
+      - name: 大附件清單
+        id: big
+        run: |
+          if [ -s big_attachments.txt ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+            echo "hash=$(sha256sum big_attachments.txt | cut -c1-24)" >> "$GITHUB_OUTPUT"
+            echo 1 > .big_notified
+          fi
+
+      - name: 查是否已通知過
+        id: bigseen
+        if: steps.big.outputs.has == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .big_notified
+          key: big-attach-${{ steps.big.outputs.hash }}
+
+      - name: 大附件 Telegram 通知
+        if: steps.big.outputs.has == 'true' && steps.bigseen.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message_file: big_attachments.txt
+
       # 部署到 Cloudflare Workers 靜態資產（Access 保護）。GitHub Pages 已於 2026-12-10 拆除。
       - name: 部署到 Cloudflare
         env:

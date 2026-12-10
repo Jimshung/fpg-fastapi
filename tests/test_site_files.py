@@ -62,3 +62,14 @@ def test_oversize_and_budget_keep_only_metadata(tmp_path, monkeypatch):
 def test_encrypted_path_is_stable():
     assert encrypted_path("DEMO-1", 0, "a.pdf") == encrypted_path("DEMO-1", 0, "a.pdf")
     assert encrypted_path("DEMO-1", 0, "a.pdf").startswith("f/")
+
+
+def test_big_notice_lists_only_big_attachments():
+    cases = [
+        {"id": "A1", "att": [{"name": "ok.pdf", "size": 1024}, {"name": "huge.zip", "size": 30 * 1048576, "big": True}]},
+        {"id": "A2", "att": []},
+        {"id": "A3"},
+    ]
+    text = site_files.big_notice(cases)
+    assert "A1 huge.zip（30.0 MB）" in text and "ok.pdf" not in text and text.startswith("📎 1 個")
+    assert site_files.big_notice(cases[1:]) == ""
