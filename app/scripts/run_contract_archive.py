@@ -18,7 +18,7 @@ from datetime import date
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_contract_record import (
-    ensure_page, needs_contract, needs_price, sync_contract, sync_price,
+    NO_PRICE, ensure_page, needs_contract, needs_price, sync_contract, sync_price,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,7 +62,7 @@ async def _price_one(fpg, notion, row, page) -> bool:
             logger.warning("合約 %s 一份 PDF 都沒抓到", row.cntrbno)
             return False
         value = await sync_price(notion, page, row, docs)
-        logger.info("合約金額 %s：%s", row.cntrbno, "已讀到" if value != "-" else "讀不到")
+        logger.info("合約金額 %s：%s", row.cntrbno, "讀不到" if value == NO_PRICE else "已讀到")
         return True
     except Exception:  # pylint: disable=broad-exception-caught
         logger.exception("合約金額失敗 %s", row.cntrbno)

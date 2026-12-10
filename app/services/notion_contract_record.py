@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 CONTRACT_PROPERTY = "合約簽章"
 PRICE_PROPERTY = "合約金額"
-NO_PRICE = "-"  # 讀不到（多品項或版面不同）：記下來，不要每天重抓
+NO_PRICE = "-v2"  # 讀不到（多品項或版面不同）：記下來，不要每天重抓；舊版解析留下的 "-" 會重讀一次
 CONTRACT_HEADING_PREFIX = "合約文件｜"
 STUB_CASE_TYPE = "合約存檔"
 _DELETE_PAUSE = 0.2
@@ -65,8 +65,8 @@ def recorded_prices(page: dict) -> dict[str, str]:
 
 
 def needs_price(page: dict, row: ContractRow) -> bool:
-    """台塑已簽章、而且還沒記過價格（含「讀不到」）的合約才需要補。"""
-    return bool(row.fpg_signed) and row.cntrbno not in recorded_prices(page)
+    """台塑已簽章、而且還沒記過價格（含「讀不到」）的合約才需要補；舊版解析記的 "-" 重讀一次。"""
+    return bool(row.fpg_signed) and recorded_prices(page).get(row.cntrbno, "-") == "-"
 
 
 def merged_price_value(page: dict, row: ContractRow, docs: dict[str, bytes]) -> str:
