@@ -195,13 +195,13 @@ def test_merge_contract_wins_fills_missing_notice_only():
     from app.services.fpg_contract_parser import ContractRow
     from app.services.site_data import merge_contract_wins
 
-    wins = [{"ch": "gen", "id": "03-UT1GN9", "cnt": "01", "date": "2026-12-01", "seen": False, "seen_at": ""}]
+    wins = [{"ch": "gen", "id": "98-UTBBBB", "cnt": "01", "date": "2026-12-01", "seen": False, "seen_at": ""}]
     contracts = [
-        ContractRow("06-UT0PY0-04-00", "UT0PY0", "06", "00", "2026-12-09", viewed=False),
-        ContractRow("06-UT0PY0-04-01", "UT0PY0", "06", "01", "2026-12-09"),  # 同案另一批號：不重複
-        ContractRow("03-UT1GN9-01-00", "UT1GN9", "03", "00", "2026-11-30"),  # 已有得標通知：不重複
+        ContractRow("99-UTAAAA-04-00", "UTAAAA", "99", "00", "2026-12-09", viewed=False),
+        ContractRow("99-UTAAAA-04-01", "UTAAAA", "99", "01", "2026-12-09"),  # 同案另一批號：不重複
+        ContractRow("98-UTBBBB-01-00", "UTBBBB", "98", "00", "2026-11-30"),  # 已有得標通知：不重複
     ]
     out = merge_contract_wins(wins, contracts)
-    assert [w["id"] for w in out] == ["03-UT1GN9", "06-UT0PY0"]
-    assert out[1] == {"ch": "gen", "id": "06-UT0PY0", "cnt": "04", "date": "2026-12-09", "seen": False, "seen_at": ""}
-    assert wins[0]["id"] == "03-UT1GN9" and len(wins) == 1  # 不改動傳入的清單
+    assert [w["id"] for w in out] == ["98-UTBBBB", "99-UTAAAA"]
+    assert out[1] == {"ch": "gen", "id": "99-UTAAAA", "cnt": "04", "date": "2026-12-09", "seen": False, "seen_at": ""}
+    assert wins[0]["id"] == "98-UTBBBB" and len(wins) == 1  # 不改動傳入的清單

@@ -49,7 +49,7 @@ def normalize_phone(number: str) -> str:
     if not raw:
         return ""
 
-    # 區碼加括號：(05)6990396 → 05-6990396
+    # 區碼加括號：(05)1234567 → 05-1234567
     raw = re.sub(r"^\((0\d{1,2})\)-?", r"\1-", raw)
 
     # 已有 #分機則先保留；標籤寫法收成 #
