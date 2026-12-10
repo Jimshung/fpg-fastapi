@@ -244,7 +244,7 @@ def write_site(out_dir: Path, page_html: str) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "index.html"
     target.write_text(page_html, encoding="utf-8")
-    # 不讓搜尋引擎收錄；GitHub Pages 與 Cloudflare Pages 都吃得到這個檔
+    # 不讓搜尋引擎收錄
     headers = Path(__file__).resolve().parents[1] / "site" / "_headers"
     (out_dir / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
     (out_dir / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")

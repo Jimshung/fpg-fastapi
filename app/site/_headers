@@ -1,4 +1,4 @@
-# Cloudflare Workers 靜態資產／Pages 讀取；GitHub Pages 會忽略它。
+# Cloudflare Workers 靜態資產讀取。
 # 網頁沒有任何外部資源：只允許自己的網址、內嵌的 script/style，以及附件預覽用的 blob。
 /*
   Content-Security-Policy: default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src blob:; frame-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

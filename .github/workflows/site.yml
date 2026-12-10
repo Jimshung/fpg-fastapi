@@ -1,8 +1,8 @@
-name: 每日標售網頁 (Notion → GitHub Pages，加密)
+name: 每日標售網頁 (Notion → Cloudflare，加密)
 
 # 預設關閉：repository variable SITE_ENABLED 設成 true 才會跑。
 # 網頁內容是真實案件資料（含聯絡人）：發布前一律用 SITE_PASSWORD 加密，
-# 公開網址上只有密文；密碼強度就是安全性。紀錄是公開的，這裡不可印出案件內容。
+# 網頁由 Cloudflare Access 保護，且內容本身加密；密碼強度仍是最後一道防線。紀錄是公開的，這裡不可印出案件內容。
 on:
   workflow_run:
     workflows: ["FPG / PCC 歸檔 (HTTP → Notion)"]
@@ -13,8 +13,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # 新的部署取代排隊中的舊部署
 concurrency:
@@ -30,8 +28,6 @@ jobs:
        github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
     env:
       # 登入 FPG 只為了抓「標案管理／競標管理」首頁統計；失敗時網頁照常產生、只是不顯示該區塊
       SITE_FETCH_OVERVIEW: "true"
@@ -60,24 +56,12 @@ jobs:
       - name: 產生加密網頁
         run: python -m app.scripts.build_site --out site
 
-      # 部署到 Cloudflare（Access 保護）。預設關閉：repository variable CLOUDFLARE_DEPLOY 設成 true 才跑。
-      # 先和 GitHub Pages 並行；確認 Cloudflare 能登入、能看，再關掉下面的 GitHub Pages 步驟。
+      # 部署到 Cloudflare Workers 靜態資產（Access 保護）。GitHub Pages 已於 2026-12-10 拆除。
       - name: 部署到 Cloudflare
-        if: vars.CLOUDFLARE_DEPLOY == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx --yes wrangler@4 deploy
-
-      - uses: actions/configure-pages@v6
-
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
-
-      - name: 發布到 GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v5
 
       - name: 網頁更新失敗通知
         if: failure()
