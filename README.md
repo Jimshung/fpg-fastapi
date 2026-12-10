@@ -137,7 +137,7 @@ python -m app.scripts.build_site --plain  # 不加密，只供本機預覽
   - Secret：`SITE_PASSWORD`、`CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`；Repository variable：`SITE_ENABLED` = `true`
   - 部署設定在 `wrangler.jsonc`，網址是 `<name>.<帳號子網域>.workers.dev`
 - 解鎖頁的「在這台裝置記住」會把由密碼算出的金鑰存在該瀏覽器；共用電腦請不要勾。改密碼後各裝置要重新輸入
-- **附件**：建置時把最近 7 天台塑案件的附件下載、解壓，**逐檔用同一把金鑰加密**放在 `f/` 底下；網頁在你按下檔名時才於瀏覽器解密並開啟（PDF／圖片開新分頁，其他格式下載）。單檔上限 40 MB、全部 600 MB，超過的只列檔名並請到 Notion 看；更早的案件仍用「到 Notion 看附件」
+- **附件**：建置時把最近 7 天台塑案件的附件下載、解壓，**逐檔用同一把金鑰加密**放在 `f/` 底下；網頁在你按下檔名時才於瀏覽器解密並開啟（PDF／圖片開新分頁，其他格式下載）。單檔上限 24 MB（Cloudflare 靜態資產單檔 25 MiB，超過會讓整個部署失敗）、全部 600 MB，超過的只列檔名並請到 Notion 看；更早的案件仍用「到 Notion 看附件」
 - 收藏與已讀只存在各裝置的瀏覽器，不會同步
 
 ## 專案結構（重點）

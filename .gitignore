@@ -66,6 +66,7 @@ bin/chromedriver
 bin/
 # 每日標售網頁輸出（含真實案件資料，不可 commit）
 /site/
+/big_attachments.txt
 
 # wrangler 暫存
 .wrangler/

@@ -31,7 +31,7 @@ from app.services.notion_contract_record import PRICE_PROPERTY
 from app.services.notion_ledger import load_ledger
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
-from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypted
+from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, big_notice, write_encrypted
 from app.services.site_data import (
     TAIPEI,
     build_payload,
@@ -53,6 +53,7 @@ logger = logging.getLogger(__name__)
 
 SITE_DIR = Path(__file__).resolve().parents[1] / "site"
 TEMPLATE = SITE_DIR / "index.template.html"
+BIG_NOTICE_FILE = "big_attachments.txt"  # 在專案根目錄，不在 site/，不會被部署
 GATE_TEMPLATE = SITE_DIR / "gate.template.html"
 
 
@@ -202,6 +203,12 @@ async def run(args: argparse.Namespace) -> int:
         logger.info(
             "附件：%s 案已加密、%s 案取得失敗、%.0f MB", done, failed, used / 1048576
         )
+        # 太大的附件清單寫到網站資料夾之外，交給 workflow 發 Telegram（不印進公開紀錄）
+        notice = big_notice(payload["cases"])
+        Path(BIG_NOTICE_FILE).unlink(missing_ok=True)
+        if notice:
+            Path(BIG_NOTICE_FILE).write_text(notice, encoding="utf-8")
+            logger.info("有 %s 個附件太大，已寫入通知檔", notice.count("\n"))
     for record in payload["cases"]:
         record.pop("pid", None)
     page = render_site(TEMPLATE.read_text(encoding="utf-8"), payload)
