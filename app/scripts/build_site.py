@@ -27,6 +27,7 @@ from app.services import fpg_board
 from app.services import notion_mail_source as source
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
+from app.services.notion_contract_record import PRICE_PROPERTY
 from app.services.notion_ledger import load_ledger
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
@@ -34,6 +35,8 @@ from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, write_encrypte
 from app.services.site_data import (
     TAIPEI,
     build_payload,
+    attach_contract_prices,
+    contract_prices,
     merge_contract_wins,
     merge_ledger,
     overview_payload,
@@ -137,8 +140,17 @@ async def add_ledger(raw: dict, now: datetime) -> dict:
     try:
         async with NotionArchiveService() as notion:
             entries, stats = await load_ledger(notion)
-        merged = merge_ledger(raw, entries, stats, now.date().isoformat())
-        logger.info("歷史報價：累積 %s 筆、合併後 %s 筆", len(entries), len(merged["history"]["quoted"]))
+            merged = merge_ledger(raw, entries, stats, now.date().isoformat())
+            logger.info("歷史報價：累積 %s 筆、合併後 %s 筆", len(entries), len(merged["history"]["quoted"]))
+            try:
+                pages = await source.query_pages(
+                    notion, {"property": PRICE_PROPERTY, "rich_text": {"is_not_empty": True}}
+                )
+                prices = contract_prices(pages)
+                attach_contract_prices(merged["history"], prices)
+                logger.info("合約價：%s 案", len(prices))
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("合約金額讀取失敗，維持報價價：%s", type(exc).__name__)
         return merged
     except Exception as exc:  # noqa: BLE001
         logger.warning("累積的歷史報價讀取失敗，只顯示台塑網現有六個月：%s", type(exc).__name__)

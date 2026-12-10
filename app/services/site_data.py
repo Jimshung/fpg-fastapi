@@ -9,7 +9,9 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from app.services.contract_price import parse_price_value
 from app.services.mail_digest import parse_items
+from app.services.notion_contract_record import recorded_prices
 from app.services.notion_mail_source import prop_text
 from app.services.pcc_mail_digest import split_when
 
@@ -142,6 +144,30 @@ def merge_contract_wins(wins: list[dict], contracts: list) -> list[dict]:
         have.add(key)
         out.append({"ch": "gen", "id": c.tndsalno, "cnt": c.inqcnt, "date": c.notice_date, "seen": c.viewed, "seen_at": ""})
     return out
+
+
+def contract_prices(pages: list[dict]) -> dict[tuple[str, str], dict]:
+    """Notion「合約金額」欄位 → {(案號大寫, 次數): {"price", "cur"}}。
+
+    批號長得像 `99-UTAAAA-04-00`（公司-案號-次數-批次）。同一案同一次有多個批次時單價無法合併，略過。
+    """
+    found: dict[tuple[str, str], list[tuple[float, str]]] = {}
+    for page in pages:
+        for batch, text in recorded_prices(page).items():
+            price = parse_price_value(text)
+            parts = batch.split("-")
+            if not price or len(parts) < 4:
+                continue
+            key = ("-".join(parts[:2]).upper(), parts[2])
+            found.setdefault(key, []).append(price)
+    return {k: {"price": v[0][0], "cur": v[0][1]} for k, v in found.items() if len(v) == 1}
+
+
+def attach_contract_prices(history: dict, prices: dict[tuple[str, str], dict]) -> None:
+    for q in history.get("quoted") or []:
+        hit = prices.get((q["id"].upper(), q.get("cnt", "")))
+        if hit:
+            q["contract"] = hit
 
 
 def merge_missed(stored: dict, live: dict, start_month: str) -> dict:

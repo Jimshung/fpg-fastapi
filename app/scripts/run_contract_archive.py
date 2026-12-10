@@ -17,7 +17,9 @@ from datetime import date
 
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
-from app.services.notion_contract_record import ensure_page, needs_contract, sync_contract
+from app.services.notion_contract_record import (
+    ensure_page, needs_contract, needs_price, sync_contract, sync_price,
+)
 
 logger = logging.getLogger(__name__)
 ROW_ATTEMPTS = 3
@@ -52,6 +54,21 @@ async def _archive_one(fpg, notion, row, page) -> bool:
     return False
 
 
+async def _price_one(fpg, notion, row, page) -> bool:
+    """已存過 PDF 的舊合約：只讀價格寫進欄位，不重傳檔案。"""
+    try:
+        docs = await fpg.download_contract_docs(row)
+        if not docs:
+            logger.warning("合約 %s 一份 PDF 都沒抓到", row.cntrbno)
+            return False
+        value = await sync_price(notion, page, row, docs)
+        logger.info("合約金額 %s：%s", row.cntrbno, "已讀到" if value != "-" else "讀不到")
+        return True
+    except Exception:  # pylint: disable=broad-exception-caught
+        logger.exception("合約金額失敗 %s", row.cntrbno)
+        return False
+
+
 async def run(args: argparse.Namespace) -> int:
     failures = 0
     async with (
@@ -65,6 +82,7 @@ async def run(args: argparse.Namespace) -> int:
         await notion.ensure_schema()
 
         pending = []
+        price_only = []
         for row in rows:
             page = await notion.find_page(row.tndsalno, row.inqcnt)
             if page is None:
@@ -73,6 +91,8 @@ async def run(args: argparse.Namespace) -> int:
                 pending.append((row, page))
             elif needs_contract(page, row, force=args.force):
                 pending.append((row, page))
+            elif needs_price(page, row):
+                price_only.append((row, page))
         if args.limit:
             pending = pending[: args.limit]
         logger.info("待存合約：%s 份（共 %s 份）", len(pending), len(rows))
@@ -84,8 +104,12 @@ async def run(args: argparse.Namespace) -> int:
             )
         if args.dry_run:
             return 0
+        logger.info("只補合約金額：%s 份", len(price_only))
         for row, page in pending:
             if not await _archive_one(fpg, notion, row, page):
+                failures += 1
+        for row, page in price_only:
+            if not await _price_one(fpg, notion, row, page):
                 failures += 1
     return 1 if failures else 0
 
