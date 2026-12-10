@@ -1,4 +1,5 @@
 """買賣合約書：清單解析、Notion 區塊與去重判斷（不連網）。"""
+from types import SimpleNamespace
 from app.services.fpg_contract_parser import (
     ContractRow,
     merge_contracts,
@@ -139,3 +140,56 @@ def test_only_claim_module_submits_to_fpg():
         if cls is not object and "goSave" in inspect.getsource(inspect.getmodule(cls))
     }
     assert senders == {"fpg_claim_client"}
+
+
+# ---- 合約價（議價後成交單價）----
+def test_parse_contract_price_single_item_variants():
+    from app.services.contract_price import parse_contract_price
+
+    one_line = "品名\n  1  ST  123,000  NTD\n合約期限 2026"
+    assert parse_contract_price(one_line) == (123000.0, "NTD")
+    no_qty = "品名\n  KG  12.5  NTD\n合約期限"
+    assert parse_contract_price(no_qty) == (12.5, "NTD")
+
+
+def test_parse_contract_price_gives_up_when_unsure():
+    from app.services.contract_price import parse_contract_price
+
+    assert parse_contract_price("本案一共 6 項 詳如附件\n 1 ST 100 NTD\n合約期限") is None
+    assert parse_contract_price("沒有價格\n合約期限") is None
+    two = "1 ST 100 NTD\n2 KG 5 NTD\n合約期限"
+    assert parse_contract_price(two) is None
+    assert parse_contract_price("1 ST 100 NTD\n合約期限 之後\n 1 ST 999 NTD") == (100.0, "NTD")
+
+
+def test_price_record_roundtrip_and_needs_price():
+    from app.services.contract_price import format_price, parse_price_value
+    from app.services.notion_contract_record import needs_price, recorded_prices
+
+    assert format_price(123000.0, "NTD") == "123000 NTD"
+    assert parse_price_value("123000 NTD") == (123000.0, "NTD")
+    assert parse_price_value("-") is None
+
+    def page(text):
+        return {"properties": {"合約金額": {"rich_text": [{"plain_text": text}]}}}
+
+    signed = SimpleNamespace(cntrbno="99-UTAAAA-04-00", fpg_signed="2026-12-09 18:00")
+    unsigned = SimpleNamespace(cntrbno="99-UTAAAA-04-00", fpg_signed="")
+    assert recorded_prices(page("a-1-2-3=1 NTD；b=-")) == {"a-1-2-3": "1 NTD", "b": "-"}
+    assert needs_price(page(""), signed)
+    assert not needs_price(page("99-UTAAAA-04-00=-"), signed)  # 讀不到也記下，不重抓
+    assert not needs_price(page(""), unsigned)
+
+
+def test_contract_prices_for_site():
+    from app.services.site_data import attach_contract_prices, contract_prices
+
+    def page(text):
+        return {"properties": {"合約金額": {"rich_text": [{"plain_text": text}]}}}
+
+    prices = contract_prices([page("99-UTAAAA-04-00=123000 NTD"), page("06-UT1111-01-00=5 NTD；06-UT1111-01-01=6 NTD")])
+    assert prices == {("99-UTAAAA", "04"): {"price": 123000.0, "cur": "NTD"}}  # 多批次不合併
+    hist = {"quoted": [{"id": "99-utaaaa", "cnt": "04"}, {"id": "99-UTAAAA", "cnt": "03"}]}
+    attach_contract_prices(hist, prices)
+    assert hist["quoted"][0]["contract"]["price"] == 123000.0
+    assert "contract" not in hist["quoted"][1]

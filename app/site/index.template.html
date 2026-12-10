@@ -631,7 +631,11 @@ function openCase(c){
 }
 const money=(q,n)=>(q.currency==="TWD"?"NT$ ":q.currency+" ")+fmt(n);
 const quoteTotal=q=>q.items.every(i=>i.amount!=null)?q.items.reduce((n,i)=>n+i.amount,0):null;
-function quoteBox(q){
+// 合約價：採購議價後的成交單價（讀自合約書 PDF）；只有單一品項、幣別相符時才算總額
+const sameCur=(a,b)=>{const n=c=>c==="NTD"?"TWD":c;return n(a)===n(b)};
+const contractTotal=(c,q)=>c&&q&&q.items.length===1&&q.items[0].buy_qty!=null&&sameCur(c.cur,q.currency)?c.price*q.items[0].buy_qty:null;
+const dealTotal=r=>{const t=r.quote&&contractTotal(r.contract,r.quote);return t!=null?t:(r.quote&&quoteTotal(r.quote))};
+function quoteBox(q,contract){
   const box=el("span","quote");
   q.items.forEach(i=>{
     const line=el("span","qline");
@@ -640,7 +644,9 @@ function quoteBox(q){
     box.append(line);
   });
   const t=quoteTotal(q),meta=[];
-  if(t!=null)meta.push(`報價合計 ${money(q,t)}`);
+  const ct=contractTotal(contract,q);
+  if(ct!=null)meta.push(`合約價合計 ${money(q,ct)}（報價 ${money(q,t)}）`);
+  else if(t!=null)meta.push(`報價合計 ${money(q,t)}`);
   if(q.valid_until)meta.push(`報價有效至 ${q.valid_until}`);
   if(meta.length)box.append(el("span","sub",meta.join("・")));
   if(q.note)box.append(el("span","sub","報價說明："+q.note));
@@ -672,7 +678,7 @@ function histCard(q){
   open.append(top,el("span","title",c?title(c):(first?first.desc||first.material:q.id)),
     el("span","sub",[q.id+"/"+q.cnt,c&&c.org,q.place].filter(Boolean).join("｜")),
     el("span","sub",`報價 ${q.state_at?q.state_at.slice(5,16):""}・公告 ${md(q.ann)}`+(w?`・得標通知 ${md(w[0].date)}`:"")));
-  open.append(q.quote?quoteBox(q.quote):el("span","sub","沒有取得報價內容，請到台塑網看。"));
+  open.append(q.quote?quoteBox(q.quote,q.contract):el("span","sub","沒有取得報價內容，請到台塑網看。"));
   if(c)open.onclick=()=>openCase(c);
   wrap.append(open);return wrap;
 }
@@ -706,7 +712,7 @@ function winCard(w){
   open.append(top,el("span","title",c?title(c):(first?first.desc||first.material:w.id)),
     el("span","sub",[w.id+"/"+w.cnt,c&&c.org,q&&q.place].filter(Boolean).join("｜")));
   if(w.seen&&w.seen_at)open.append(el("span","sub","檢視時間 "+w.seen_at.slice(0,16)));
-  if(q&&q.quote)open.append(quoteBox(q.quote));
+  if(q&&q.quote)open.append(quoteBox(q.quote,q.contract));
   else open.append(el("span","sub",q?"沒有取得報價內容":"這筆報價早於累積紀錄，查不到報價內容。"));
   if(c)open.onclick=()=>openCase(c);
   wrap.append(open);return wrap;
@@ -724,13 +730,13 @@ function renderAna(){
   const box=$("ana");
   if(!H){box.replaceChildren(el("div","empty","這次沒有取得歷史資料。"));return}
   const done=HQ.filter(q=>outcome(q)!=="wait"),won=HQ.filter(q=>outcome(q)==="won");
-  const amt=list=>list.map(q=>q.quote&&quoteTotal(q.quote)).filter(x=>x!=null).reduce((a,b)=>a+b,0);
+  const amt=(list,f=q=>q.quote&&quoteTotal(q.quote))=>list.map(f).filter(x=>x!=null).reduce((a,b)=>a+b,0);
   const bm=H.missedByMonth||{},viewedMiss=Object.values(bm).reduce((n,v)=>n+v[1],0);
   const kpi=(big,small)=>{const d=el("div","kpi");d.append(el("b",null,big),el("small",null,small));return d};
   const kp=el("div","kpis");
   kp.append(kpi(String(HQ.length),"已報價（累積）"),kpi(String(won.length),"得標"),
     kpi(pct(won.length,done.length),`得標率（已截止 ${done.length} 案）`),
-    kpi("NT$ "+fmt(amt(HQ)),"報價金額合計"),kpi("NT$ "+fmt(amt(won)),"得標金額合計"),
+    kpi("NT$ "+fmt(amt(HQ)),"報價金額合計"),kpi("NT$ "+fmt(amt(won,dealTotal)),"得標金額合計（合約價優先）"),
     kpi(pct(HQ.length,HQ.length+viewedMiss),`報價率（看過 ${HQ.length+viewedMiss} 案、報價 ${HQ.length}）`));
   const parts=[kp];
   // 每月
@@ -743,7 +749,7 @@ function renderAna(){
   const p1=el("div","panel");p1.append(el("h3",null,"每月表現"),el("div","scroll"));p1.lastChild.append(t);parts.push(p1);
   // 廠區
   const places=new Map();
-  HQ.forEach(q=>{const k=q.place||"未列",v=places.get(k)||{q:0,w:0,a:0};v.q++;if(outcome(q)==="won"){v.w++;v.a+=(q.quote&&quoteTotal(q.quote))||0}places.set(k,v)});
+  HQ.forEach(q=>{const k=q.place||"未列",v=places.get(k)||{q:0,w:0,a:0};v.q++;if(outcome(q)==="won"){v.w++;v.a+=dealTotal(q)||0}places.set(k,v)});
   const t2=el("table"),h2=el("tr");["交貨地點","報價","得標","得標率","得標金額"].forEach((x,i)=>h2.append(el("th",i?"q":null,x)));t2.append(h2);
   [...places].sort((a,b)=>b[1].q-a[1].q).slice(0,10).forEach(([k,v])=>{
     const r=el("tr");r.append(el("td",null,k),el("td","n",String(v.q)),el("td","n",String(v.w)),el("td","n",pct(v.w,v.q)),el("td","n",v.a?"NT$ "+fmt(v.a):"—"));t2.append(r)});

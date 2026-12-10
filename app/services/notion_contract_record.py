@@ -11,12 +11,15 @@ import logging
 import tempfile
 from pathlib import Path
 
+from app.services.contract_price import contract_price, format_price
 from app.services.fpg_contract_parser import ContractRow
 from app.services.notion_zip_contents import block_plain_text
 
 logger = logging.getLogger(__name__)
 
 CONTRACT_PROPERTY = "合約簽章"
+PRICE_PROPERTY = "合約金額"
+NO_PRICE = "-"  # 讀不到（多品項或版面不同）：記下來，不要每天重抓
 CONTRACT_HEADING_PREFIX = "合約文件｜"
 STUB_CASE_TYPE = "合約存檔"
 _DELETE_PAUSE = 0.2
@@ -47,6 +50,47 @@ def recorded_state(page: dict) -> dict[str, str]:
 
 def state_text(row: ContractRow, kinds: list[str]) -> str:
     return f"{row.fpg_signed or '未簽完'}|{','.join(kinds)}"
+
+
+def recorded_prices(page: dict) -> dict[str, str]:
+    """欄位內容 `批號=123000 NTD` 以「；」分隔 → {批號: 價格文字（讀不到是 -）}。"""
+    prop = (page.get("properties") or {}).get(PRICE_PROPERTY) or {}
+    text = "".join(t.get("plain_text") or "" for t in prop.get("rich_text") or [])
+    out: dict[str, str] = {}
+    for part in text.split("；"):
+        key, sep, value = part.partition("=")
+        if sep and key.strip():
+            out[key.strip()] = value.strip()
+    return out
+
+
+def needs_price(page: dict, row: ContractRow) -> bool:
+    """台塑已簽章、而且還沒記過價格（含「讀不到」）的合約才需要補。"""
+    return bool(row.fpg_signed) and row.cntrbno not in recorded_prices(page)
+
+
+def merged_price_value(page: dict, row: ContractRow, docs: dict[str, bytes]) -> str:
+    prices = recorded_prices(page)
+    found = None
+    for kind in ("signed", "contract"):
+        if docs.get(kind):
+            found = contract_price(docs[kind])
+            if found:
+                break
+    prices[row.cntrbno] = format_price(*found) if found else NO_PRICE
+    return "；".join(f"{k}={v}" for k, v in sorted(prices.items()))
+
+
+async def sync_price(notion, page: dict, row: ContractRow, docs: dict[str, bytes]) -> str:
+    """只更新「合約金額」欄位（不上傳 PDF）。回傳這份合約記下的價格文字。"""
+    value = merged_price_value(page, row, docs)
+    await notion.request(
+        "PATCH", f"/pages/{page['id']}",
+        json_body={"properties": {PRICE_PROPERTY: {"rich_text": [
+            {"type": "text", "text": {"content": value[:2000]}}
+        ]}}},
+    )
+    return recorded_prices({"properties": {PRICE_PROPERTY: {"rich_text": [{"plain_text": value}]}}})[row.cntrbno]
 
 
 def needs_contract(page: dict, row: ContractRow, *, force: bool = False) -> bool:
@@ -146,8 +190,13 @@ async def sync_contract(notion, page: dict, row: ContractRow, docs: dict[str, by
     kinds = [k for k, _ in uploads]
     await notion.request(
         "PATCH", f"/pages/{page_id}",
-        json_body={"properties": {CONTRACT_PROPERTY: {"rich_text": [
-            {"type": "text", "text": {"content": merged_state_value(page, row, kinds)}}
-        ]}}},
+        json_body={"properties": {
+            CONTRACT_PROPERTY: {"rich_text": [
+                {"type": "text", "text": {"content": merged_state_value(page, row, kinds)}}
+            ]},
+            **({PRICE_PROPERTY: {"rich_text": [
+                {"type": "text", "text": {"content": merged_price_value(page, row, docs)[:2000]}}
+            ]}} if row.fpg_signed else {}),
+        }},
     )
     return kinds

@@ -213,6 +213,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
+          command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
           python -m app.scripts.run_contract_archive --login-retries 3 2>&1 | tee contract_archive.log
 
       - name: 合約書存檔失敗通知
