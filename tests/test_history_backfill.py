@@ -11,7 +11,7 @@ from app.services.notion_history_backfill import (
 )
 
 Q = {
-    "id": "02-UT27J9", "cnt": "01", "ann": "2026-09-09", "due": "2026-09-16", "place": "嘉義二廠東棟",
+    "id": "02-UTFFF9", "cnt": "01", "ann": "2026-09-09", "due": "2026-09-16", "place": "嘉義二廠東棟",
     "quote": {"items": [
         {"desc": "廢鐵", "material": "M1", "qty": "100", "unit": "KG", "price": "12.5"},
         {"desc": "不報價品項", "material": "M2", "qty": "5", "unit": "ST", "price": ""},
@@ -27,7 +27,7 @@ def test_props_have_dates_type_and_no_status():
     props = backfill_props(Q, today="2026-12-06")
     assert props["案件類型"]["select"]["name"] == BACKFILL_CASE_TYPE
     assert props["公告日"]["date"]["start"] == "2026-09-09" and props["報價截止日"]["date"]["start"] == "2026-09-16"
-    assert props["標售案號"]["title"][0]["text"]["content"] == "02-UT27J9"
+    assert props["標售案號"]["title"][0]["text"]["content"] == "02-UTFFF9"
     assert "狀態" not in props and "寄信時間" not in props  # 不碰狀態與寄信欄位
 
 
@@ -73,5 +73,5 @@ def test_near_duplicate_query_uses_prefix_announce_date_and_count():
     fake = FakeNotion()
     asyncio.run(find_near_duplicate(fake, Q))
     conds = {c["property"]: c for c in fake.queries[0]["filter"]["and"]}
-    assert conds["標售案號"]["title"]["starts_with"] == "02-UT27J"
+    assert conds["標售案號"]["title"]["starts_with"] == "02-UTFFF"
     assert conds["公告次數"]["rich_text"]["equals"] == "01" and conds["公告日"]["date"]["equals"] == "2026-09-09"

@@ -15,7 +15,7 @@ def test_parse_keeps_taiwan_only_and_normalizes():
     html = page(
         dict(id="02-UT1AAA 競標案件", phone="05-1234567", name="回收紙", due="2026/12/4"),
         dict(id="NA-UT0CZ7", phone="0512-1234", name="大陸案", due="2026/12/04"),
-        dict(id="LD-UT00W9", phone="478-2273", name="境外", due="2026/12/08"),
+        dict(id="LD-UTDD09", phone="478-0000", name="境外", due="2026/12/08"),
     )
     rows = fb.parse_board(html)
     assert [r["id"] for r in rows] == ["02-UT1AAA"]

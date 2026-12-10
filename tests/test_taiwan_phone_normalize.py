@@ -46,7 +46,7 @@ def test_mainland_prefix_still_skipped() -> None:
 
 
 def test_parenthesized_area_code() -> None:
-    """RP-UT00L6 電話寫成 (05)6990396，曾被誤判成非台灣案而漏抓。"""
-    assert normalize_phone("(05)6990396") == "05-6990396"
-    assert is_taiwan_sale("RP-UT00L6", "(05)6990396")
-    assert is_taiwan_sale("RP-UT00L6", "(05) 699-0396")
+    """RP-UTCC06 電話寫成 (05)1234567，曾被誤判成非台灣案而漏抓。"""
+    assert normalize_phone("(05)1234567") == "05-1234567"
+    assert is_taiwan_sale("RP-UTCC06", "(05)1234567")
+    assert is_taiwan_sale("RP-UTCC06", "(05) 123-4567")
