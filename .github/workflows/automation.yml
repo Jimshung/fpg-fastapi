@@ -308,18 +308,46 @@ jobs:
 
       # 先確認 GAS 代理活著、金鑰有效（不碰 PCC）：不帶 url 時，
       # 金鑰正確會回 400 "url not allowed"，錯誤會回 403 "forbidden"。
+      # 逾時（GAS 冷啟動或暫時變慢，0 bytes）最多試 3 次；全部逾時視為暫時性失敗，
+      # 不設 relay_down，交給「PCC 失敗自動重跑」。有收到回應但不對才是代理真的壞了。
       - name: 檢查 PCC 代理
         id: relay
+        env:
+          ATTEMPT: ${{ inputs.attempt || '1' }}
         run: |
           if [ -z "$PCC_PROXY_URL" ]; then
             echo "未設定 PCC_PROXY_URL，略過代理檢查（直連模式）"
             exit 0
           fi
-          RESP=$(curl -sS -L --max-time 30 --get \
-            --data-urlencode "key=${PCC_PROXY_KEY}" "$PCC_PROXY_URL" || true)
-          if [ "$(printf '%s' "$RESP" | jq -r '.error // empty' 2>/dev/null)" = "url not allowed" ]; then
-            echo "代理正常"
-            exit 0
+          RESP=""
+          for TRY in 1 2 3; do
+            RESP=$(curl -sS -L --max-time 60 --get \
+              --data-urlencode "key=${PCC_PROXY_KEY}" "$PCC_PROXY_URL" || true)
+            if [ "$(printf '%s' "$RESP" | jq -r '.error // empty' 2>/dev/null)" = "url not allowed" ]; then
+              echo "代理正常（第 ${TRY} 次檢查）"
+              exit 0
+            fi
+            # 有收到內容但不是預期回應：授權或金鑰問題，重試沒用
+            if [ -n "$RESP" ]; then
+              break
+            fi
+            echo "代理第 ${TRY} 次檢查沒有回應（逾時或連線失敗）"
+            if [ "$TRY" -lt 3 ]; then
+              sleep 15
+            fi
+          done
+          if [ -z "$RESP" ]; then
+            echo "代理連續 3 次沒有回應，視為暫時性失敗"
+            {
+              if [ "$ATTEMPT" -lt 3 ]; then
+                printf '%s\n' "⚠️ PCC 代理連續逾時（第 ${ATTEMPT} 次嘗試），稍後自動重跑"
+              else
+                printf '%s\n' "❌ PCC 代理連續逾時，3 次嘗試都失敗"
+                printf '%s\n' "請檢查 GAS 專案「PCC 轉發代理」的執行紀錄"
+              fi
+              printf 'Actions: %s\n' "$ACTIONS_RUN_URL"
+            } > telegram_digest.txt
+            exit 1
           fi
           echo "代理異常，回應開頭：$(printf '%s' "$RESP" | head -c 200)"
           echo "relay_down=true" >> "$GITHUB_OUTPUT"
