@@ -120,7 +120,7 @@ def overview_payload(raw: dict, now: datetime) -> dict:
         out["history"] = {
             "from": hist["from"],
             "to": hist["to"],
-            "quoted": _pick(hist["quoted"], ("id", "cnt", "ann", "due", "due_time", "place", "state_at", "active", "quote")),
+            "quoted": _pick(hist["quoted"], ("id", "cnt", "ann", "due", "due_time", "place", "state_at", "active", "quote", "contract")),
             "missed": _pick(hist["missed"], ("id", "cnt", "ann", "due", "due_time", "place", "viewed", "active")),
             "missedByMonth": hist["missedByMonth"],
         }
