@@ -205,3 +205,16 @@ def test_merge_contract_wins_fills_missing_notice_only():
     assert [w["id"] for w in out] == ["98-UTBBBB", "99-UTAAAA"]
     assert out[1] == {"ch": "gen", "id": "99-UTAAAA", "cnt": "04", "date": "2026-12-09", "seen": False, "seen_at": ""}
     assert wins[0]["id"] == "98-UTBBBB" and len(wins) == 1  # 不改動傳入的清單
+
+
+def test_overview_payload_keeps_contract_price():
+    from datetime import datetime, timezone
+
+    from app.services.site_data import overview_payload
+
+    raw = {"history": {"from": "2026-01-01", "to": "2026-01-02", "missed": [], "missedByMonth": {},
+                       "quoted": [{"id": "99-UTAAAA", "cnt": "01", "due": "2026-01-01",
+                                   "contract": {"price": 5.0, "cur": "NTD"}, "secret": "x"}]}}
+    out = overview_payload(raw, datetime(2026, 1, 2, tzinfo=timezone.utc))
+    assert out["history"]["quoted"][0]["contract"] == {"price": 5.0, "cur": "NTD"}
+    assert "secret" not in out["history"]["quoted"][0]
