@@ -15,6 +15,11 @@ _PRICE_LINE = re.compile(
     rf"^\s*(?:\d[\d,.]*\s+)?([A-Za-z]{{1,6}})\s+(\d[\d,]*(?:\.\d+)?)\s+({_CURRENCIES})\s*$",
     re.MULTILINE,
 )
+# 另一種版面：品名代碼 數量 單位 單價 幣別 交貨地點…（價格後面還接著地點與聯絡人）
+_ITEM_LINE = re.compile(
+    rf"^\S+\s+\d[\d,.]*\s+[A-Za-z]{{1,6}}\s+(\d[\d,]*(?:\.\d+)?)\s+({_CURRENCIES})\s+\S",
+    re.MULTILINE,
+)
 _END_MARK = "合約期限"
 _MULTI_MARK = "詳如附件"
 _PDFTOTEXT_TIMEOUT = 30
@@ -40,10 +45,10 @@ def parse_contract_price(text: str) -> tuple[float, str] | None:
     head = text.split(_END_MARK, 1)[0]
     if _MULTI_MARK in head:
         return None
-    found = _PRICE_LINE.findall(head)
+    found = [(p, c) for _, p, c in _PRICE_LINE.findall(head)] or _ITEM_LINE.findall(head)
     if len(found) != 1:
         return None
-    _, price, currency = found[0]
+    price, currency = found[0]
     return float(price.replace(",", "")), currency
 
 

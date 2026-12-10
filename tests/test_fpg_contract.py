@@ -152,6 +152,15 @@ def test_parse_contract_price_single_item_variants():
     assert parse_contract_price(no_qty) == (12.5, "NTD")
 
 
+def test_parse_contract_price_item_code_layout():
+    from app.services.contract_price import parse_contract_price
+
+    text = "品名規格  數量  單位  單價 幣別 交 貨 地 點\nABCDE123   1   PC   2,550   NTD   某縣某區 聯絡人:某人\n合約期限"
+    assert parse_contract_price(text) == (2550.0, "NTD")
+    two = text.replace("合約期限", "ABCDE124  2  ST  10  NTD  某地\n合約期限")
+    assert parse_contract_price(two) is None
+
+
 def test_parse_contract_price_gives_up_when_unsure():
     from app.services.contract_price import parse_contract_price
 
@@ -177,7 +186,9 @@ def test_price_record_roundtrip_and_needs_price():
     unsigned = SimpleNamespace(cntrbno="99-UTAAAA-04-00", fpg_signed="")
     assert recorded_prices(page("a-1-2-3=1 NTD；b=-")) == {"a-1-2-3": "1 NTD", "b": "-"}
     assert needs_price(page(""), signed)
-    assert not needs_price(page("99-UTAAAA-04-00=-"), signed)  # 讀不到也記下，不重抓
+    assert not needs_price(page("99-UTAAAA-04-00=-v2"), signed)  # 新版解析讀不到：記下，不重抓
+    assert needs_price(page("99-UTAAAA-04-00=-"), signed)  # 舊版解析留下的，重讀一次
+    assert not needs_price(page("99-UTAAAA-04-00=1 NTD"), signed)
     assert not needs_price(page(""), unsigned)
 
 
