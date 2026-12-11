@@ -126,6 +126,7 @@ button.act{border:0;width:100%;font:inherit;font-weight:700;cursor:pointer}
 .kpi{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
 .kpi b{display:block;font-family:var(--num);font-size:clamp(17px,5.5vw,22px);overflow-wrap:anywhere}
 .kpi small{color:var(--muted)}
+.kpi b.warn{color:var(--urgent)}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 14px 12px;margin:0 0 12px}
 .panel h3{margin:10px 0 6px}
 .bar{display:inline-block;height:8px;border-radius:4px;background:var(--accent);vertical-align:middle;min-width:2px}
@@ -142,6 +143,15 @@ body.viewing .detail{display:block}
   .detail{display:block;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
   .back{display:none}
 }
+.ct{padding:12px 14px}
+.ct .row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-top:6px;font-size:14px}
+.ct .row small{color:var(--muted)}
+.ct .num{font-family:var(--num)}
+.ct .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.ct .btns .chip{padding:6px 12px;font-size:13px;text-decoration:none;color:inherit}
+.ct.done{opacity:.6}
+.due.warn{background:var(--urgent-bg);color:var(--urgent)}
+.due.over{background:var(--urgent);color:var(--accent-fg)}
 @media (prefers-reduced-motion:no-preference){.item{transition:border-color .15s}}
 </style>
 </head>
@@ -150,9 +160,12 @@ body.viewing .detail{display:block}
 <div id="home">
   <header>
     <div><h1>標售日報</h1><div class="stamp" id="stamp"></div></div>
-    <div class="seg" role="group" aria-label="資料來源">
-      <button data-src="fpg">台塑標售</button>
-      <button data-src="pcc">政府變賣</button>
+    <div class="grp">
+      <a class="chip" id="ctlink" href="#/contracts" hidden style="text-decoration:none;color:inherit">合約管理</a>
+      <div class="seg" role="group" aria-label="資料來源">
+        <button data-src="fpg">台塑標售</button>
+        <button data-src="pcc">政府變賣</button>
+      </div>
     </div>
   </header>
   <a class="ov" id="ov" href="#/status" hidden></a>
@@ -168,6 +181,19 @@ body.viewing .detail{display:block}
     <div class="list" id="list"></div>
     <article class="detail" id="detail"></article>
   </div>
+</div>
+<div id="contracts" hidden>
+  <div class="sthead">
+    <a class="back" href="#/">← 回日報</a><h1>合約與匯款管理</h1><div class="stamp" id="ctstamp"></div>
+  </div>
+  <div class="kpis" id="ctkpis"></div>
+  <div class="tools">
+    <input id="ctq" type="search" placeholder="搜尋案號、品名、公司、帳號" aria-label="搜尋合約">
+    <div class="grp" id="ctview"></div>
+  </div>
+  <p class="count" id="ctcount" aria-live="polite"></p>
+  <div class="list" id="ctlist"></div>
+  <p class="sub">履約期限取自合約書的「合約期限」迄日，匯款資訊取自匯款代收帳號通知單；PDF 原檔在各案件的 Notion 頁面。「已匯款」「已結案」只記在這台裝置的瀏覽器，不會同步。</p>
 </div>
 <div id="status" hidden>
   <div class="sthead">
@@ -808,10 +834,75 @@ $("ssup").onchange=e=>{ss.sup=e.target.value;renderOpen()};
 $("gact").onclick=()=>{ss.act=!ss.act;renderOpen()};
 $("hq").oninput=e=>{hs.q=e.target.value;renderHist()};
 $("hm").onchange=e=>{hs.month=e.target.value;renderHist()};
+// ===== 合約與匯款管理 =====
+const CT=(DATA&&DATA.contracts)||[];
+const cdone=store.get("cdone"),cpaid=store.get("cpaid");
+const cs={view:"active",q:""};
+const ymd=d=>d?d.replaceAll("-","/"):"未列";
+const ctMoney=(n,cur)=>(cur==="NTD"||cur==="TWD"?"NT$ ":cur+" ")+fmt(n);
+function endPill(c){
+  const n=left(c.end),p=el("span","due");
+  if(n===null){p.textContent="未列履約期限";p.classList.add("past")}
+  else if(n<0){p.textContent=`已逾期 ${-n} 天`;p.classList.add(cdone.has(c.id)?"past":"over")}
+  else{p.textContent=n===0?"今天到期":`剩 ${n} 天`;if(n<=30)p.classList.add(n<=7?"soon":"warn")}
+  return p;
+}
+function toggleBtn(set,key,id,on,off){
+  const b=el("button","chip",set.has(id)?on:off);b.setAttribute("aria-pressed",set.has(id));
+  b.onclick=()=>{set.has(id)?set.delete(id):set.add(id);store.set(key,set);renderContracts()};return b;
+}
+function ctCard(c){
+  const box=el("div","item ct"+(cdone.has(c.id)?" done":""));
+  const top=el("div","top");top.append(endPill(c));
+  top.append(el("span","tag"+(c.signed?" done":""),c.signed?"台塑已簽章":"簽章中"));
+  if(c.end&&left(c.end)>=0&&!cpaid.has(c.id)&&!cdone.has(c.id))top.append(el("span","tag act","未標已匯款"));
+  box.append(top,el("span","title",c.name?c.name+(c.more?`（共 ${c.more+1} 項）`:""):c.case));
+  box.append(el("span","sub",[c.id,c.org,c.place].filter(Boolean).join("｜")));
+  const per=el("div","row");per.append(el("small",null,"履約期間"),el("span","num",`${ymd(c.start)} ～ ${ymd(c.end)}`));box.append(per);
+  if(c.tot||c.amt){
+    const r=el("div","row");r.append(el("small",null,"合約金額"));
+    r.append(el("b","num",c.tot?`含稅 ${ctMoney(c.tot,c.cur)}`:ctMoney(c.amt,c.cur)));
+    if(c.tot&&c.amt)r.append(el("small",null,`（未稅 ${fmt(c.amt)}）`));
+    if(c.unit)r.append(el("small",null,`單價 ${fmt(c.unit.price)} ${c.unit.cur}`));
+    box.append(r);
+  }
+  if(c.acct){
+    const r=el("div","row");r.append(el("small",null,"匯款帳號"),el("span",null,c.bank),el("b","num",c.acct));
+    const cp=el("button","chip","複製");cp.onclick=async()=>{try{await navigator.clipboard.writeText(c.acct);cp.textContent="已複製"}catch(e){cp.textContent="請手動複製"}setTimeout(()=>cp.textContent="複製",1500)};
+    r.append(cp);box.append(r);
+  }
+  const btns=el("div","btns");
+  btns.append(toggleBtn(cpaid,"cpaid",c.id,"✓ 已匯款","標示已匯款"),toggleBtn(cdone,"cdone",c.id,"↩ 取消結案","標示已結案"));
+  const a=link("到 Notion 看合約／匯款單 PDF",c.url,true);if(a){a.className="chip";btns.append(a)}
+  box.append(btns);return box;
+}
+function ctRows(){
+  const q=cs.q.trim().toLowerCase();
+  const rows=CT.filter(c=>(cs.view==="all"||(cs.view==="done")===cdone.has(c.id))
+    &&(!q||[c.id,c.case,c.name,c.org,c.place,c.bank,c.acct].join(" ").toLowerCase().includes(q)));
+  return rows.sort((a,b)=>cs.view==="done"?(b.end||"").localeCompare(a.end||""):(a.end||"9999").localeCompare(b.end||"9999")||a.id.localeCompare(b.id));
+}
+function renderContracts(){
+  stampLine($("ctstamp"));
+  const act=CT.filter(c=>!cdone.has(c.id)),n=c=>left(c.end);
+  const kpi=(l,v,w)=>{const d=el("div","kpi");d.append(el("b",w?"warn":null,String(v)),el("small",null,l));return d};
+  $("ctkpis").replaceChildren(
+    kpi("履約中（未結案）",act.length),
+    kpi("30 天內到期",act.filter(c=>n(c)!==null&&n(c)>=0&&n(c)<=30).length,act.some(c=>n(c)!==null&&n(c)>=0&&n(c)<=30)),
+    kpi("已逾期未結案",act.filter(c=>n(c)!==null&&n(c)<0).length,act.some(c=>n(c)!==null&&n(c)<0)),
+    kpi("未標已匯款",act.filter(c=>n(c)===null||n(c)>=0).filter(c=>!cpaid.has(c.id)).length));
+  seg($("ctview"),"",[["active","履約中"],["done","已結案"],["all","全部"]],cs,"view",renderContracts);
+  const rows=ctRows();
+  $("ctcount").textContent=`${rows.length} 份，${cs.view==="done"?"依履約期限由近到遠":"依履約期限由近到遠（快到期的在前）"}`;
+  $("ctlist").replaceChildren(...(rows.length?rows.map(ctCard):[el("div","empty",CT.length?"沒有符合的合約。":"還沒有合約資料。合約存檔跑過後網頁會自動更新。")]));
+}
+$("ctq").oninput=e=>{cs.q=e.target.value;renderContracts()};
+$("ctlink").hidden=!CT.length;
 function route(){
-  const parts=location.hash.split("/"),on=parts[1]==="status";
-  $("home").hidden=on;$("status").hidden=!on;
-  if(on){ss.tab=TABS.some(t=>t[0]===parts[2])?parts[2]:"open";renderStatus();scrollTo(0,0)}else render();
+  const parts=location.hash.split("/"),on=parts[1]==="status",ct=parts[1]==="contracts";
+  $("home").hidden=on||ct;$("status").hidden=!on;$("contracts").hidden=!ct;
+  if(ct){renderContracts();scrollTo(0,0)}
+  else if(on){ss.tab=TABS.some(t=>t[0]===parts[2])?parts[2]:"open";renderStatus();scrollTo(0,0)}else render();
 }
 addEventListener("hashchange",route);
 matchMedia("(min-width:860px)").addEventListener("change",render);

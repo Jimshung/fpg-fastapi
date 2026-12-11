@@ -11,7 +11,7 @@ from pathlib import Path
 
 from app.services.contract_price import parse_price_value
 from app.services.mail_digest import parse_items
-from app.services.notion_contract_record import recorded_prices
+from app.services.notion_contract_record import recorded_prices, recorded_state, recorded_terms_parsed
 from app.services.notion_mail_source import prop_text
 from app.services.pcc_mail_digest import split_when
 
@@ -161,6 +161,42 @@ def contract_prices(pages: list[dict]) -> dict[tuple[str, str], dict]:
             key = ("-".join(parts[:2]).upper(), parts[2])
             found.setdefault(key, []).append(price)
     return {k: {"price": v[0][0], "cur": v[0][1]} for k, v in found.items() if len(v) == 1}
+
+
+def contract_items(pages: list[dict]) -> list[dict]:
+    """Notion「合約摘要」「合約簽章」欄位 → 合約管理頁的清單（一個合約批號一筆）。
+
+    批號 `XJ-US0180-01-00`＝公司-案號-次數-批次；履約期限＝合約書的合約期限迄日。
+    不帶 Notion 頁面 id；PDF 只給 Notion 連結。
+    """
+    out: list[dict] = []
+    for page in pages:
+        state = recorded_state(page)
+        prices = recorded_prices(page)
+        items = [list(i) for i in parse_items(prop_text(page, "品名規格/標售數量"))]
+        for batch, terms in recorded_terms_parsed(page).items():
+            signed = state.get(batch, "").split("|", 1)[0]
+            price = parse_price_value(prices.get(batch, ""))
+            out.append({
+                "id": batch,
+                "case": prop_text(page, "標售案號"),
+                "name": items[0][0] if items else "",
+                "more": max(len(items) - 1, 0),
+                "org": prop_text(page, "委託公司"),
+                "place": prop_text(page, "提貨地點"),
+                "start": terms.start,
+                "end": terms.end,
+                "signed": "" if signed in ("", "未簽完") else signed[:10],
+                "bank": terms.bank,
+                "acct": terms.account,
+                "amt": terms.amount,
+                "tot": terms.total,
+                "cur": terms.currency or "NTD",
+                "unit": {"price": price[0], "cur": price[1]} if price else None,
+                "url": page.get("url", ""),
+            })
+    out.sort(key=lambda c: (c["end"] or "9999", c["id"]))
+    return out
 
 
 def attach_contract_prices(history: dict, prices: dict[tuple[str, str], dict]) -> None:

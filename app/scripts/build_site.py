@@ -27,7 +27,7 @@ from app.services import fpg_board
 from app.services import notion_mail_source as source
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
-from app.services.notion_contract_record import PRICE_PROPERTY
+from app.services.notion_contract_record import PRICE_PROPERTY, TERMS_PROPERTY
 from app.services.notion_ledger import load_ledger
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
@@ -36,6 +36,7 @@ from app.services.site_data import (
     TAIPEI,
     build_payload,
     attach_contract_prices,
+    contract_items,
     contract_prices,
     merge_contract_wins,
     merge_ledger,
@@ -158,6 +159,21 @@ async def add_ledger(raw: dict, now: datetime) -> dict:
         return raw
 
 
+async def fetch_contract_items() -> list[dict]:
+    """合約管理頁：Notion 已存的合約（履約期限、匯款資訊）。讀不到就不顯示該頁，不讓建置失敗。"""
+    try:
+        async with NotionArchiveService() as notion:
+            pages = await source.query_pages(
+                notion, {"property": TERMS_PROPERTY, "rich_text": {"is_not_empty": True}}
+            )
+        items = contract_items(pages)
+        logger.info("合約管理：%s 份", len(items))
+        return items
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("合約摘要讀取失敗，網頁不顯示合約管理：%s", type(exc).__name__)
+        return []
+
+
 async def run(args: argparse.Namespace) -> int:
     if not settings.NOTION_TOKEN or not settings.NOTION_DATABASE_ID:
         logger.error("請設定 NOTION_TOKEN / NOTION_DATABASE_ID")
@@ -195,6 +211,7 @@ async def run(args: argparse.Namespace) -> int:
             payload["overview"] = overview_payload(raw, now)
         except Exception as exc:  # noqa: BLE001
             logger.warning("標案管理首頁統計取得失敗，網頁不顯示：%s", type(exc).__name__)
+    payload["contracts"] = await fetch_contract_items()
     out_dir = Path(args.out)
     if not args.plain:
         done, failed, used = await attach_files(
