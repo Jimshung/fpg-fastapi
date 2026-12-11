@@ -5,6 +5,7 @@ from app.services.notion_bid_record import (
     BID_RECORD_HEADING,
     bid_section_block_ids,
     build_bid_blocks,
+    entry_blocks,
     needs_record,
     recorded_quote_time,
     sync_bid_record,
@@ -105,24 +106,51 @@ class FakeNotion:
         return {}
 
 
-def test_sync_replaces_old_section_and_updates_property(tmp_path):
+def test_sync_appends_new_bid_after_section_and_keeps_old(tmp_path):
     shot = tmp_path / "x.jpg"
     shot.write_bytes(b"jpg")
     notion = FakeNotion(
         [
             _block("keep", "paragraph", "手動備註"),
             _block("b1", "heading_2", BID_RECORD_HEADING),
-            _block("b2", "image"),
+            _block("b2", "paragraph", "報價時間：2026/12/10 22:01:56"),
+            _block("b3", "image"),
+            _block("a1", "heading_2", "標售附件"),
+        ]
+    )
+    asyncio.run(
+        sync_bid_record(notion, _page("2026/12/10 22:01:56"), "2026/12/11 17:19:40", shot, "單價 211000/ST")
+    )
+    assert not [c for c in notion.calls if c[0] == "DELETE"]  # 舊報價不刪
+    # 欄位最後才更新
+    assert notion.calls[-1][0] == "PATCH" and notion.calls[-1][1] == "/pages/p1"
+    body = [c for c in notion.calls if c[1] == "/blocks/p1/children"][0][2]
+    assert body["position"]["after_block"]["id"] == "b3"  # 接在投標紀錄區段最後，不在附件之後
+    assert body["children"] == entry_blocks("2026/12/11 17:19:40", "up1", "單價 211000/ST")
+
+
+def test_sync_creates_section_when_missing(tmp_path):
+    shot = tmp_path / "x.jpg"
+    shot.write_bytes(b"jpg")
+    notion = FakeNotion([_block("keep", "paragraph", "手動備註")])
+    asyncio.run(sync_bid_record(notion, _page(""), "2026/11/24 19:56:07", shot))
+    body = [c for c in notion.calls if c[1] == "/blocks/p1/children"][0][2]
+    assert "position" not in body
+    assert body["children"] == build_bid_blocks("2026/11/24 19:56:07", "up1")
+
+
+def test_sync_skips_upload_when_time_already_in_page(tmp_path):
+    shot = tmp_path / "x.jpg"
+    shot.write_bytes(b"jpg")
+    notion = FakeNotion(
+        [
+            _block("b1", "heading_2", BID_RECORD_HEADING),
+            _block("b2", "paragraph", "報價時間：2026/11/24 19:56:07　單價 1/ST"),
         ]
     )
     asyncio.run(sync_bid_record(notion, _page(""), "2026/11/24 19:56:07", shot))
-    methods = [c[:2] for c in notion.calls]
-    assert ("DELETE", "/blocks/b1") in methods and ("DELETE", "/blocks/b2") in methods
-    assert ("DELETE", "/blocks/keep") not in methods
-    # 欄位最後才更新
-    assert notion.calls[-1][0] == "PATCH" and notion.calls[-1][1] == "/pages/p1"
-    appended = [c for c in notion.calls if c[1] == "/blocks/p1/children"][0][2]["children"]
-    assert appended == build_bid_blocks("2026/11/24 19:56:07", "up1")
+    assert not [c for c in notion.calls if c[0] == "upload" or c[1] == "/blocks/p1/children"]
+    assert notion.calls[-1][1] == "/pages/p1"  # 欄位照樣補上
 
 
 class _Row:

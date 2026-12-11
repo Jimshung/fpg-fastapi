@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 import aiohttp
 
 from app.core.config import settings
+from app.services.bid_record_sync import record_quoted
 from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
 from app.services.bid_pending import keywords_for, morning_summary, pending_events, plan_pending
 from app.services.fpg_http_client import FpgHttpClient
@@ -71,6 +72,16 @@ async def sync_pending(key: str, calendar_id: str, overview: dict, now: datetime
         await send_telegram(text)
 
 
+async def record_bids(fpg, overview: dict) -> None:
+    """已報價的截圖與報價資料寫進 Notion。失敗只記錄，不影響日曆同步。"""
+    try:
+        async with NotionArchiveService() as notion:
+            done, failed = await record_quoted(fpg, notion, overview)
+        logger.info("投標紀錄：寫入 %s 筆、失敗 %s 筆", done, failed)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("投標紀錄寫入略過：%s", type(exc).__name__)
+
+
 async def run(args: argparse.Namespace) -> int:
     key = os.environ.get("GOOGLE_SA_KEY", "")
     calendar_id = os.environ.get("GOOGLE_CALENDAR_ID", "")
@@ -80,6 +91,8 @@ async def run(args: argparse.Namespace) -> int:
     async with FpgHttpClient(login_retries=args.login_retries) as fpg:
         await fpg.login()
         overview = await fpg.fetch_bid_overview()
+        if not args.dry_run:
+            await record_bids(fpg, overview)
     now = datetime.now(TAIPEI)
     complete = lists_complete(overview)
     async with GoogleCalendar(key, calendar_id) as calendar:

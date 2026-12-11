@@ -153,6 +153,8 @@ class FpgHistoryMixin(FpgSession):
         回傳 {"gen": {"suppliers": [...], "cases": [...]}, "cmp": {...}}。
         """
         out: dict[str, dict] = {}
+        # 已報價案件的報價單原始 HTML，供事後截圖存檔；不放進 cases（那份會輸出到日曆與網頁）
+        self.quoted_html = {}
         for key, cfg in _bid_channels().items():
             html = await self._get(cfg.page)
             suppliers = parse_bid_overview(html)
@@ -188,13 +190,15 @@ class FpgHistoryMixin(FpgSession):
                     for row in rows:
                         case = {**row.as_dict(), "sup": sup.name, "col": column}
                         if column == "quoted":
-                            case["quote"] = await self._quoted_detail(cfg, sup.blocid, row)
+                            case["quote"] = await self._quoted_detail(cfg, sup.blocid, row, key)
                         cases.append(case)
             out[key] = {"suppliers": [s.as_dict() for s in suppliers], "cases": cases}
             logger.info("%s：%s 家供應商、%s 筆案件清單", cfg.label, len(suppliers), len(cases))
         return out
 
-    async def _quoted_detail(self, cfg: BidChannelConfig, blocid: str, row: BidListRow) -> dict | None:
+    async def _quoted_detail(
+        self, cfg: BidChannelConfig, blocid: str, row: BidListRow, key: str = ""
+    ) -> dict | None:
         """已報價案件的報價單（「詳細」按鈕，只讀）。須緊接在該狀態清單之後呼叫。失敗回傳 None。"""
         try:
             html = await self._post_form(
@@ -214,6 +218,7 @@ class FpgHistoryMixin(FpgSession):
                 referer=cfg.post,
             )
             detail = parse_quote_detail(html)
+            self.quoted_html[(key, row.id, row.cnt)] = html
         except Exception as exc:  # noqa: BLE001
             logger.warning("%s報價單取得失敗：%s", cfg.label, type(exc).__name__)
             return None
