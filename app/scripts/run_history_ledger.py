@@ -23,8 +23,8 @@ from app.services.notion_history_backfill import backfill_case, classify
 from app.services.notion_ledger import (
     LEDGER_PROPERTY,
     dump,
+    entry_text_for,
     ensure_stats_page,
-    ledger_entry,
     parse_json,
     save_text,
 )
@@ -63,12 +63,7 @@ async def load_saved(notion: NotionArchiveService) -> dict[tuple[str, str], tupl
 
 
 def entry_text(q: dict, win: dict | None, saved: str) -> str:
-    """要寫入的內容；已存的得標日不會因為這次沒抓到得標通知而被洗掉。"""
-    entry = ledger_entry(q, win)
-    old = parse_json(saved)
-    if "win" not in entry and old.get("win"):
-        entry["win"], entry["wch"] = old["win"], old.get("wch", "gen")
-    return dump(entry)
+    return entry_text_for(q, saved, win)
 
 
 async def page_for(notion: NotionArchiveService, q: dict) -> dict:

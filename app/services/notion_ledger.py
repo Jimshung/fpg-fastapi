@@ -58,6 +58,15 @@ def parse_json(text: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
+def entry_text_for(q: dict, saved: str, win: dict | None = None) -> str:
+    """要寫入「報價資料」的內容；已存的得標日不會因為這次沒帶得標通知而被洗掉。"""
+    entry = ledger_entry(q, win)
+    old = parse_json(saved)
+    if "win" not in entry and old.get("win"):
+        entry["win"], entry["wch"] = old["win"], old.get("wch", "gen")
+    return dump(entry)
+
+
 async def load_ledger(notion: NotionArchiveService) -> tuple[list[dict], dict]:
     """回傳 (逐案報價資料, 統計)。壞掉的 JSON 略過並記一筆警告。"""
     pages = await source.query_pages(
