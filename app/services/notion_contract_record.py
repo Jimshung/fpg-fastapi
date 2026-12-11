@@ -11,7 +11,8 @@ import logging
 import tempfile
 from pathlib import Path
 
-from app.services.contract_price import contract_price, format_price
+from app.services.contract_price import contract_price, format_price, pdf_text
+from app.services.contract_terms import ContractTerms, format_terms, parse_terms, parse_terms_value
 from app.services.fpg_contract_parser import ContractRow
 from app.services.notion_zip_contents import block_plain_text
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 CONTRACT_PROPERTY = "合約簽章"
 PRICE_PROPERTY = "合約金額"
+TERMS_PROPERTY = "合約摘要"  # 履約期限與匯款資訊：`批號=起|迄|銀行|帳號|未稅|含稅|幣別`
 NO_PRICE = "-v2"  # 讀不到（多品項或版面不同）：記下來，不要每天重抓；舊版解析留下的 "-" 會重讀一次
 CONTRACT_HEADING_PREFIX = "合約文件｜"
 STUB_CASE_TYPE = "合約存檔"
@@ -91,6 +93,62 @@ async def sync_price(notion, page: dict, row: ContractRow, docs: dict[str, bytes
         ]}}},
     )
     return recorded_prices({"properties": {PRICE_PROPERTY: {"rich_text": [{"plain_text": value}]}}})[row.cntrbno]
+
+
+def recorded_terms(page: dict) -> dict[str, str]:
+    """欄位內容 `批號=起|迄|…` 以「；」分隔 → {批號: 摘要文字（讀不到是 -）}。"""
+    prop = (page.get("properties") or {}).get(TERMS_PROPERTY) or {}
+    text = "".join(t.get("plain_text") or "" for t in prop.get("rich_text") or [])
+    out: dict[str, str] = {}
+    for part in text.split("；"):
+        key, sep, value = part.partition("=")
+        if sep and key.strip():
+            out[key.strip()] = value.strip()
+    return out
+
+
+def recorded_terms_parsed(page: dict) -> dict[str, ContractTerms]:
+    return {k: t for k, v in recorded_terms(page).items() if (t := parse_terms_value(v))}
+
+
+def needs_terms(page: dict, row: ContractRow) -> bool:
+    """有簽章或已檢視（抓得到文件）、而且還沒記過摘要（含「讀不到」）的合約才需要補。"""
+    return bool(row.fpg_signed or row.viewed) and row.cntrbno not in recorded_terms(page)
+
+
+def merged_terms_value(page: dict, row: ContractRow, docs: dict[str, bytes]) -> str:
+    """合約書（優先雙方簽章版）讀履約期限，匯款單讀帳號與金額。"""
+    terms = recorded_terms(page)
+    contract = next((pdf_text(docs[k]) for k in ("signed", "contract") if docs.get(k)), "")
+    remit = pdf_text(docs["remit"]) if docs.get("remit") else ""
+    terms[row.cntrbno] = format_terms(parse_terms(contract, remit))
+    return "；".join(f"{k}={v}" for k, v in sorted(terms.items()))
+
+
+def _text_prop(value: str) -> dict:
+    return {"rich_text": [{"type": "text", "text": {"content": value[:2000]}}]}
+
+
+async def sync_extras(notion, page: dict, row: ContractRow, docs: dict[str, bytes]) -> dict[str, str]:
+    """已存過 PDF 的舊合約：只補「合約金額」「合約摘要」缺的欄位（不上傳 PDF）。回傳補了哪些欄位的內容。"""
+    props: dict = {}
+    wrote: dict[str, str] = {}
+    if needs_price(page, row):
+        wrote[PRICE_PROPERTY] = merged_price_value(page, row, docs)
+    if needs_terms(page, row):
+        wrote[TERMS_PROPERTY] = merged_terms_value(page, row, docs)
+    for name, value in wrote.items():
+        props[name] = _text_prop(value)
+    if props:
+        await notion.request("PATCH", f"/pages/{page['id']}", json_body={"properties": props})
+    return wrote
+
+
+async def sync_terms(notion, page: dict, row: ContractRow, docs: dict[str, bytes]) -> str:
+    """只更新「合約摘要」一個欄位（不傳 PDF、不碰其他欄位與本文）。回傳這份合約記下的摘要文字。"""
+    value = merged_terms_value(page, row, docs)
+    await notion.request("PATCH", f"/pages/{page['id']}", json_body={"properties": {TERMS_PROPERTY: _text_prop(value)}})
+    return recorded_terms({"properties": {TERMS_PROPERTY: {"rich_text": [{"plain_text": value}]}}})[row.cntrbno]
 
 
 def needs_contract(page: dict, row: ContractRow, *, force: bool = False) -> bool:
@@ -194,9 +252,8 @@ async def sync_contract(notion, page: dict, row: ContractRow, docs: dict[str, by
             CONTRACT_PROPERTY: {"rich_text": [
                 {"type": "text", "text": {"content": merged_state_value(page, row, kinds)}}
             ]},
-            **({PRICE_PROPERTY: {"rich_text": [
-                {"type": "text", "text": {"content": merged_price_value(page, row, docs)[:2000]}}
-            ]}} if row.fpg_signed else {}),
+            **({PRICE_PROPERTY: _text_prop(merged_price_value(page, row, docs))} if row.fpg_signed else {}),
+            TERMS_PROPERTY: _text_prop(merged_terms_value(page, row, docs)),
         }},
     )
     return kinds
