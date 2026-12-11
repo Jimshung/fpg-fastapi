@@ -75,8 +75,8 @@ def test_report_changed_without_github_output(monkeypatch):
 
 def test_four_reminders_before_deadline():
     [event] = quoted_events(_overview())
-    # 事件從截止前 30 分鐘開始；提醒距截止 1 天、2 小時、1 小時、30 分鐘
-    assert [o["minutes"] for o in event["reminders"]["overrides"]] == [1410, 90, 30, 0]
+    # 事件從截止前 15 分鐘開始；提醒距截止半天、2 小時、50 分鐘、15 分鐘
+    assert [o["minutes"] for o in event["reminders"]["overrides"]] == [705, 105, 35, 0]
 
 
 def test_reminder_change_updates_existing_events_silently():

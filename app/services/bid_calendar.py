@@ -10,10 +10,10 @@ from datetime import datetime, timedelta, timezone
 
 TAIPEI = timezone(timedelta(hours=8))
 CHANNELS = {"gen": "標案", "cmp": "競標"}
-EVENT_LENGTH = timedelta(minutes=30)  # 事件結束時刻 = 截止時刻
-# 距離截止的提醒（分鐘）：1 天、2 小時、1 小時、30 分鐘。Google 的提醒是從事件「開始」算，
-# 開始 = 截止 - EVENT_LENGTH，所以要先扣掉 EVENT_LENGTH。
-REMIND_BEFORE_DEADLINE = (24 * 60, 120, 60, 30)
+EVENT_LENGTH = timedelta(minutes=15)  # 事件結束時刻 = 截止時刻；最短提醒是距截止 15 分鐘，事件不能比它短
+# 距離截止的提醒（分鐘）：半天、2 小時、50 分鐘、15 分鐘。Google 的提醒是從事件「開始」算，
+# 開始 = 截止 - EVENT_LENGTH，所以要先扣掉 EVENT_LENGTH（不能是負的）。
+REMIND_BEFORE_DEADLINE = (12 * 60, 120, 50, 15)
 REMINDER_MINUTES = tuple(m - int(EVENT_LENGTH.total_seconds() // 60) for m in REMIND_BEFORE_DEADLINE)
 
 
