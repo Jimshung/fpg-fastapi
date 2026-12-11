@@ -71,3 +71,18 @@ def test_report_changed_without_github_output(monkeypatch):
 
     monkeypatch.delenv("GITHUB_OUTPUT", raising=False)
     report_changed(True)  # 本機執行不報錯
+
+
+def test_four_reminders_before_deadline():
+    [event] = quoted_events(_overview())
+    # 事件從截止前 30 分鐘開始；提醒距截止 1 天、2 小時、1 小時、30 分鐘
+    assert [o["minutes"] for o in event["reminders"]["overrides"]] == [1410, 90, 30, 0]
+
+
+def test_reminder_change_updates_existing_events_silently():
+    old = quoted_events(_overview())
+    for e in old:  # 舊版事件只有兩個提醒
+        e["reminders"] = {"useDefault": False, "overrides": [{"method": "popup", "minutes": m} for m in (1440, 120)]}
+    [change] = diff_events(old, quoted_events(_overview()), NOW)
+    assert (change.kind, change.message) == ("price", "")
+    assert diff_events(quoted_events(_overview()), quoted_events(_overview()), NOW) == []
