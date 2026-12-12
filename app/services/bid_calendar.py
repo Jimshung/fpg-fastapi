@@ -10,7 +10,11 @@ from datetime import datetime, timedelta, timezone
 
 TAIPEI = timezone(timedelta(hours=8))
 CHANNELS = {"gen": "標案", "cmp": "競標"}
-EVENT_LENGTH = timedelta(minutes=30)  # 事件結束時刻 = 截止時刻
+EVENT_LENGTH = timedelta(minutes=15)  # 事件結束時刻 = 截止時刻；最短提醒是距截止 15 分鐘，事件不能比它短
+# 距離截止的提醒（分鐘）：半天、2 小時、50 分鐘、15 分鐘。Google 的提醒是從事件「開始」算，
+# 開始 = 截止 - EVENT_LENGTH，所以要先扣掉 EVENT_LENGTH（不能是負的）。
+REMIND_BEFORE_DEADLINE = (12 * 60, 120, 50, 15)
+REMINDER_MINUTES = tuple(m - int(EVENT_LENGTH.total_seconds() // 60) for m in REMIND_BEFORE_DEADLINE)
 
 
 @dataclass(frozen=True)
@@ -62,7 +66,7 @@ def build_event(channel: str, case: dict) -> dict:
         "end": {"dateTime": end.isoformat(), "timeZone": "Asia/Taipei"},
         "reminders": {
             "useDefault": False,
-            "overrides": [{"method": "popup", "minutes": m} for m in (24 * 60, 120)],
+            "overrides": [{"method": "popup", "minutes": m} for m in REMINDER_MINUTES],
         },
         "extendedProperties": {"private": {
             "case": f"{case['id']}/{case['cnt']}",
@@ -96,6 +100,10 @@ def _private(event: dict) -> dict:
     return event["extendedProperties"]["private"]
 
 
+def _reminders(event: dict) -> list[int]:
+    return sorted(o["minutes"] for o in event.get("reminders", {}).get("overrides", []))
+
+
 def _end(event: dict) -> datetime:
     return datetime.fromisoformat(event["end"]["dateTime"])
 
@@ -119,7 +127,8 @@ def diff_events(existing: list[dict], current: list[dict], now: datetime, comple
             icon = "🚨" if kind == "earlier" else "🕒"
             message = f"{icon} {case} 截止{word}\n{_short(_end(before))} → {_short(_end(event))}\n{event['summary']}"
             changes.append(Change(kind, event, message))
-        elif _private(before).get("gone") or before.get("summary") != event["summary"]:
+        elif (_private(before).get("gone") or before.get("summary") != event["summary"]
+              or _reminders(before) != _reminders(event)):  # 提醒時間改了：舊事件也要更新
             changes.append(Change("price", event))
     for event in old.values():
         # 已過截止時間的事件是正常結束；通知過消失的不重複通知
