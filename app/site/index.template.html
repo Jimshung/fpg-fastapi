@@ -156,6 +156,35 @@ body.viewing .detail{display:block}
   .detail{display:block;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow-y:auto}
   .detail .back{display:none}
 }
+.sg{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;padding:8px 2px 0;font-weight:700}
+.sg .arr{width:1em;color:var(--muted)}
+.sg[aria-expanded="true"] .arr{transform:rotate(90deg)}
+.sg .n{color:var(--muted);font-weight:400;font-size:13px}
+.str .open{padding-bottom:8px}
+.str .marks{display:flex;gap:8px;padding:0 14px 10px}
+.str .marks .chip{padding:4px 12px;font-size:13px}
+.str.want{border-color:var(--accent);background:var(--soft)}
+.linkbtn{background:none;border:0;padding:0 4px;color:var(--accent);text-decoration:underline}
+@media (min-width:860px){
+  #stlist{gap:4px}
+  .str.slim{display:flex;align-items:center;border-radius:8px}
+  .str.slim .open{flex:1;min-width:0;display:grid;grid-template-columns:5.5em 6.5em minmax(0,4fr) minmax(0,3fr) minmax(0,5fr);gap:0 10px;align-items:center;padding:5px 12px}
+  .str.slim .top{display:contents}
+  .str.slim .due{justify-self:start;grid-area:1/1}
+  .str.slim .date{grid-area:1/2}
+  .str.slim .title{grid-area:1/3;margin:0;font-size:14px}
+  .str.slim .sub{grid-area:1/4;margin:0;font-size:12px}
+  .str.slim .info{grid-area:1/5;margin:0;flex-wrap:nowrap;display:flex;gap:6px;align-items:center;min-width:0}
+  .str.slim .title,.str.slim .sub,.str.slim .hint{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .str.slim .hint{margin:0;font-size:12px}
+  .str.slim .hint .pre{display:none}
+  .str.slim .tag{flex:none;white-space:nowrap}
+  .str.slim .marks{padding:0 8px 0 0;gap:6px;flex:none}
+  .str.slim .marks .chip{padding:2px 10px}
+}
+.info{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.info:empty{display:none}
+.info .hint{margin:0}
 .ct{padding:12px 14px}
 .ct .row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-top:6px;font-size:14px}
 .ct .row small{color:var(--muted)}
@@ -224,8 +253,8 @@ body.viewing .detail{display:block}
     </div>
     <div class="tools">
       <div class="grp" id="gch"></div><div class="grp" id="gst"></div><div class="grp" id="gwh"></div>
-      <button class="chip" id="gact">只看主動詢價</button>
     </div>
+    <div class="tools"><div class="grp" id="gqk"></div></div>
     <p class="count" id="stcount" aria-live="polite"></p>
     <div class="list" id="stlist"></div>
   </section>
@@ -649,7 +678,7 @@ $("soon").onclick=()=>{st.soon=!st.soon;st.sel=null;render()};
 $("fav").onclick=()=>{st.fav=!st.fav;st.sel=null;render()};
 $("grp").onchange=e=>{st.grp=e.target.value;gTouch.clear();st.sel=null;try{localStorage.setItem("grpBy",st.grp)}catch(_){}render()};
 $("unread").onclick=()=>{st.unread=!st.unread;st.sel=null;render()};
-const ss={tab:"open",ch:"",st:"todo",when:"open",sup:"",q:"",act:false};
+const ss={tab:"open",ch:"",st:"todo",when:"open",sup:"",q:"",quick:""};
 const hs={out:"",month:"",q:""},ws={seen:"all",span:"90",ch:""};
 const byId=new Map(CASES.filter(c=>c.src==="fpg").map(c=>[c.id.toUpperCase(),c]));
 const H=OVD&&OVD.history||null,WINS=(OVD&&OVD.wins)||[],HQ=(H&&H.quoted)||[];
@@ -688,16 +717,36 @@ function seg(box,label,opts,obj,field,after){
     b.onclick=()=>{obj[field]=v;after()};nodes.push(b)});
   box.replaceChildren(...nodes);
 }
-function stRows(){
+// 要報／略過只記在這台裝置的瀏覽器；略過的案子除了「已略過」以外都不顯示
+const stWant=store.get("stwant"),stSkip=store.get("stskip");
+const mkey=r=>r.ch+":"+r.id+"/"+r.cnt;
+const QUICK=[["","全部"],["mine","我報過的品項"],["act","主動詢價"],["want","要報"],["skip","已略過"]];
+const inQuick=(r,k)=>k==="skip"?stSkip.has(mkey(r)):!stSkip.has(mkey(r))
+  &&(!k||(k==="mine"?!!priceHint(r.c):k==="act"?!!r.active:stWant.has(mkey(r))));
+// 套用管理／狀態／期限／供應商／搜尋，不含快速篩選（快速篩選的案數要從這裡算）
+function stBase(){
   const q=ss.q.trim().toLowerCase();
   return OV.flatMap(([k,label])=>ovRows(k).map(r=>({...r,ch:k,chLabel:label,c:byId.get(up(r.id))})))
     .filter(r=>(!ss.ch||r.ch===ss.ch)
       &&(ss.st==="all"||(ss.st==="todo"?todo(r):!todo(r)))
       &&(ss.when==="all"||(ss.when==="open"?!expired(r):expired(r)))
-      &&(!ss.sup||r.sup===ss.sup)&&(!ss.act||r.active)
+      &&(!ss.sup||r.sup===ss.sup)
       &&(!q||[r.id,r.place,r.sup,r.c?r.c.org:"",...(r.c&&r.c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
     .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.due_time||"").localeCompare(b.due_time||"")||a.id.localeCompare(b.id));
 }
+// 依截止日分段
+const BUCKETS=[["past","已截止"],["d0","今天截止"],["d1","明天截止"],["d3","2～3 天內截止"],["d7","4～7 天內截止"],["later","7 天以後"],["none","未列截止日"]];
+const bucketOf=r=>{const n=left(r.due);return expired(r)?"past":n===null?"none":n<=0?"d0":n===1?"d1":n<=3?"d3":n<=7?"d7":"later"};
+const stTouch=new Map();  // 手動展開／收合過的段落；沒動過的只展開最近一段
+function mark(r,set){
+  const k=mkey(r),on=!set.has(k);
+  stWant.delete(k);stSkip.delete(k);
+  if(on)set.add(k);
+  store.set("stwant",stWant);store.set("stskip",stSkip);
+  lastSkip=on&&set===stSkip?{k,name:r.c?title(r.c):r.id}:null;
+  renderOpen();
+}
+let lastSkip=null;
 function stDue(r){
   const n=left(r.due),p=el("span","due");
   if(expired(r)){p.textContent="已截止";p.classList.add("past")}
@@ -732,20 +781,35 @@ function quoteBox(q,contract){
   return box;
 }
 function stCard(r){
-  const wrap=el("div","item"+(r.c?"":" nolink")),open=el(r.c?"button":"div","open"),top=el("span","top");
-  top.append(stDue(r),el("span","date",`${md(r.due)} ${r.due_time||""} 截止`),el("span","tag",r.chLabel));
-  if(r.active)top.append(el("span","tag act","主動詢價"));
-  top.append(el("span","tag"+(todo(r)?"":" done"),r.state));
-  const c=r.c,name=c?title(c):r.id;
-  open.append(top,el("span","title",name),
-    el("span","sub",[r.id+"/"+r.cnt,c&&c.org,r.place].filter(Boolean).join("｜")),
-    el("span","sub",`${r.state} ${r.state_at?r.state_at.slice(5,16):""}・公告 ${md(r.ann)}・${r.sup}`+(c?"":"・網站沒有這筆內容")));
-  const hint=todo(r)?priceHint(c):null;
-  if(hint)open.append(el("span","hint","💡 "+hint));
+  const k=mkey(r),slim=todo(r);
+  const wrap=el("div","item str"+(slim?" slim":"")+(stWant.has(k)?" want":"")+(r.c?"":" nolink")),open=el(r.c?"button":"div","open"),top=el("span","top");
+  top.append(stDue(r),el("span","date",`${md(r.due)} ${(r.due_time||"").slice(0,5)}`));
+  const c=r.c,name=c?title(c):r.id,info=el("span","info");
+  info.append(el("span","tag",r.chLabel));
+  if(r.active)info.append(el("span","tag act","主動詢價"));
+  if(!slim)info.append(el("span","tag done",r.state));
+  else if(r.col==="unviewed")info.append(el("span","tag new","未檢視"));
+  const hint=slim?priceHint(c):null;
+  if(hint){
+    // 電腦版一列放不下，只留最近一次價格與結果；完整文字在滑鼠提示
+    const [,count,rest]=hint.match(/^(你報過 \d+ 次，)(.*)$/),h=el("span","hint","💡 ");
+    h.append(el("span","pre",count),rest);h.title=hint;info.append(h);
+  }
+  const sub=el("span","sub",[c&&c.org,r.place,r.id+"/"+r.cnt].filter(Boolean).join("｜"));
+  open.title=[name,sub.textContent,hint,`公告 ${md(r.ann)}・${r.sup}`,c?"":"網站沒有這筆內容"].filter(Boolean).join("\n");
+  open.append(top,el("span","title",name),sub,info);
   if(r.quote)open.append(quoteBox(r.quote));
-  else if(!todo(r))open.append(el("span","sub","沒有取得報價內容，請到台塑網看。"));
+  else if(!slim)open.append(el("span","sub","沒有取得報價內容，請到台塑網看。"));
   if(c)open.onclick=()=>openCase(c);
-  wrap.append(open);return wrap;
+  wrap.append(open);
+  if(slim){
+    const marks=el("div","marks");
+    const btn=(set,on,off)=>{const b=el("button","chip",set.has(k)?on:off);b.setAttribute("aria-pressed",set.has(k));b.setAttribute("aria-label",`${set.has(k)?on:off}：${name}`);b.onclick=()=>mark(r,set);return b};
+    if(!stSkip.has(k))marks.append(btn(stWant,"★ 要報","☆ 要報"));
+    marks.append(btn(stSkip,"復原","略過"));
+    wrap.append(marks);
+  }
+  return wrap;
 }
 function histCard(q){
   const out=outcome(q),c=byId.get(up(q.id)),wrap=el("div","item"+(c?"":" nolink")),open=el(c?"button":"div","open"),top=el("span","top");
@@ -867,10 +931,25 @@ function renderOpen(){
   seg($("gch"),"管理",[["","全部"],["gen","標案管理"],["cmp","競標管理"]],ss,"ch",renderOpen);
   seg($("gst"),"狀態",[["todo","還沒報價"],["quoted","已報價"],["all","全部"]],ss,"st",renderOpen);
   seg($("gwh"),"期限",[["open","未截止"],["past","已截止"],["all","全部"]],ss,"when",renderOpen);
-  $("gact").setAttribute("aria-pressed",ss.act);
-  const rows=stRows();
-  $("stcount").textContent=`${rows.length} 案，依截止時間排序${rows.some(r=>!r.c)?"（部分案件網站沒有內容，無法展開）":""}`;
-  $("stlist").replaceChildren(...(rows.length?rows.map(stCard):[el("div","empty","沒有符合的案件。")]));
+  const base=stBase();
+  seg($("gqk"),"快速篩選",QUICK.map(([v,t])=>[v,v?`${t} ${base.filter(r=>inQuick(r,v)).length}`:t]),ss,"quick",renderOpen);
+  const rows=base.filter(r=>inQuick(r,ss.quick));
+  const hidden=ss.quick==="skip"?0:base.filter(r=>stSkip.has(mkey(r))).length;
+  $("stcount").textContent=`${rows.length} 案，依截止時間排序${hidden?`（另有 ${hidden} 案已略過）`:""}${rows.some(r=>!r.c)?"（部分案件網站沒有內容，無法展開）":""}。要報／略過只記在這台裝置。`;
+  if(lastSkip){
+    const b=el("button","linkbtn","復原");b.onclick=()=>{stSkip.delete(lastSkip.k);store.set("stskip",stSkip);lastSkip=null;renderOpen()};
+    $("stcount").append(el("br"),`已略過「${lastSkip.name}」`,b);
+  }
+  const groups=BUCKETS.map(([k,label])=>({k,label,rows:rows.filter(r=>bucketOf(r)===k)})).filter(g=>g.rows.length);
+  // 預設展開最近一個未截止的段落；搜尋或快速篩選時結果少，全部展開
+  const first=(groups.find(g=>g.k!=="past")||groups[0]||{}).k,all=!!ss.q.trim()||!!ss.quick;
+  $("stlist").replaceChildren(...(rows.length?groups.flatMap(g=>{
+    const open=stTouch.has(g.k)?stTouch.get(g.k):all||g.k===first;
+    const h=el("button","sg");h.setAttribute("aria-expanded",open);
+    h.append(el("span","arr","▶"),el("span",null,g.label),el("span","n",g.rows.length+" 案"));
+    h.onclick=()=>{stTouch.set(g.k,!open);renderOpen()};
+    return open?[h,...g.rows.map(stCard)]:[h];
+  }):[el("div","empty","沒有符合的案件。")]));
 }
 function renderStatus(){
   stampLine($("ststamp"));
@@ -884,7 +963,6 @@ function renderStatus(){
 }
 $("sq").oninput=e=>{ss.q=e.target.value;renderOpen()};
 $("ssup").onchange=e=>{ss.sup=e.target.value;renderOpen()};
-$("gact").onclick=()=>{ss.act=!ss.act;renderOpen()};
 $("hq").oninput=e=>{hs.q=e.target.value;renderHist()};
 $("hm").onchange=e=>{hs.month=e.target.value;renderHist()};
 // ===== 合約與匯款管理 =====
