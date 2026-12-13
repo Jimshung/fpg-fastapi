@@ -1,7 +1,8 @@
 name: 投標截止日曆 (FPG → Google 日曆)
 
-# 平日 08:00–18:00 每小時一次（台塑競標最晚會延長到 18:00），由 cron-job.org 呼叫 workflow_dispatch
-# （GitHub schedule 常延後數小時，抓不到提早截止）。紀錄是公開的，不可印出案號、金額。
+# 平日 08:00–18:00 每小時一次（台塑競標最晚會延長到 18:00），週日 20:00 再跑一次補週末異動。
+# 兩者都由 cron-job.org 呼叫 workflow_dispatch（GitHub schedule 常延後數小時，抓不到提早截止）。
+# 紀錄是公開的，不可印出案號、金額。
 on:
   workflow_dispatch:
 
