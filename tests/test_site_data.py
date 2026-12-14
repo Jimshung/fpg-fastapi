@@ -168,7 +168,7 @@ def test_gate_login_expires_after_one_hour():
 
 def test_default_view_skips_empty_today():
     text_ = (Path("app/site") / "index.template.html").read_text(encoding="utf-8")
-    assert "st.today=hasDueToday();" in text_
+    assert "st.dueMode=hasDueToday();" in text_
 
 
 def test_pcc_record_line_image_fields():
