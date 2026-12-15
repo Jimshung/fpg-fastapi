@@ -94,6 +94,9 @@ h1{font-size:22px;margin:0}
 .cmp .item .title{margin:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:30px}
 .cmp .item .sub{margin:0;font-size:12px}.cmp .item .sub:nth-of-type(n+4){display:none}
 .cmp .item .star{top:2px}
+.bid{display:block;margin-top:4px;font-size:14px;font-weight:700;color:var(--accent);font-family:var(--num)}
+.cmp .item .bid{grid-column:2;margin:0}
+.mybid summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:4px}
 .empty{border:1px dashed var(--line);border-radius:10px;padding:28px;text-align:center;color:var(--muted)}
 .detail{display:none;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
 .detail h2{font-size:19px;margin:10px 0 4px;line-height:1.45;overflow-wrap:anywhere}
@@ -485,6 +488,8 @@ function card(c){
   if(st.q.trim())top.append(el("span","tag",c.src==="pcc"?"政府變賣":"台塑標售"),el("span","date",`公告 ${md(c.ann)}`));
   open.append(top,el("span","title",title(c)),el("span","sub",subtitle(c)),
     el("span","sub",c.src==="pcc"?`底價 ${c.price||"未列"}`:`${c.items.length} 項品項・${c.files?c.files+" 個附件":"無附件"}`));
+  const bid=bidOf(c);
+  if(bid)open.append(el("span","bid",bidText(bid.quote)));
   open.onclick=()=>{st.sel=key(c);read.add(key(c));store.set("read",read);render();if(!wide())scrollTo(0,0)};
   const s=el("button","star",fav.has(key(c))?"★":"☆");
   s.setAttribute("aria-label","收藏");s.setAttribute("aria-pressed",fav.has(key(c)));
@@ -689,6 +694,15 @@ function detail(c){
   }
   rows.filter(r=>r[1]).forEach(([k,v])=>dl.append(el("dt",null,k),el("dd",null,v)));
   const parts=[back,duePill(c),el("h2",null,title(c)),el("div","sub",subtitle(c)),dl];
+  const bid=bidOf(c);
+  if(bid){
+    let body=bid.quote?quoteBox(bid.quote):el("p","note","沒有取得報價內容，請到台塑網看。");
+    // 品項多時收合，免得案號、截止日被擠到很下面
+    if(bid.quote&&bid.quote.items.length>3){
+      const d=el("details","mybid");d.append(el("summary",null,`看 ${bid.quote.items.length} 項報價明細`),body);body=d;
+    }
+    parts.splice(4,0,el("h3",null,"我的投標"),el("div","bid",bidText(bid.quote)),body);
+  }
   if(c.items&&c.items.length){
     const sc=el("div","scroll"),t=el("table"),h=el("tr");
     h.append(el("th",null,"品名規格"),el("th","q","數量"));t.append(h);
@@ -722,6 +736,21 @@ const hs={out:"",month:"",q:""},ws={seen:"all",span:"90",ch:""};
 const byId=new Map(CASES.filter(c=>c.src==="fpg").map(c=>[c.id.toUpperCase(),c]));
 const H=OVD&&OVD.history||null,WINS=(OVD&&OVD.wins)||[],HQ=(H&&H.quoted)||[];
 const up=s=>(s||"").toUpperCase();
+// 列表與明細的投標金額：案號 → 報過價的最近一次（多次詢價取次數最大者）
+const BIDS=new Map();
+[...ovRows("gen"),...ovRows("cmp")].filter(r=>!todo(r)).concat(HQ)
+  .sort((a,b)=>(Number(a.cnt)||0)-(Number(b.cnt)||0))
+  .forEach(r=>{const k=up(r.id),old=BIDS.get(k);
+    // 同一次在兩個來源都有時，別讓沒有報價內容的那筆蓋掉有內容的
+    if(!old||r.quote||Number(r.cnt)!==Number(old.cnt))BIDS.set(k,r)});
+const bidOf=c=>c.src==="fpg"?BIDS.get(up(c.id)):undefined;
+function bidText(q){
+  if(!q)return "已投標（金額未取得）";
+  const t=quoteTotal(q);
+  if(t!=null)return "已投標 "+money(q,t);
+  const i=q.items.find(i=>i.price);
+  return i?`已投標 單價 ${money(q,i.price)} / ${i.unit}`:"已投標（金額未取得）";
+}
 const nk=s=>(s||"").replace(/\s+/g,"").toUpperCase();
 const winBy=new Map();WINS.forEach(w=>{const k=up(w.id);if(!winBy.has(k))winBy.set(k,[]);winBy.get(k).push(w)});
 // 結果：有得標通知＝得標；已截止沒有通知＝未得標；還沒截止＝等開標
