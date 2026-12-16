@@ -214,6 +214,38 @@ body.viewing .detail{display:block}
 .due.warn{background:var(--urgent-bg);color:var(--urgent)}
 .due.over{background:var(--urgent);color:var(--accent-fg)}
 @media (prefers-reduced-motion:no-preference){.item{transition:border-color .15s}}
+/* 列印模式：勾選要印的案件 */
+.box{font-style:normal;flex:none;width:20px;height:20px;border:2px solid var(--muted);border-radius:5px;display:grid;place-content:center;font-size:14px;line-height:1;font-weight:700;background:var(--card)}
+[aria-checked="true"]>.box,[aria-checked="mixed"]>.box{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+[aria-checked="true"]>.box::after{content:"✓"}
+[aria-checked="mixed"]>.box::after{content:"−"}
+.item .open>.box{position:absolute;left:12px;top:50%;margin-top:-10px}
+.picking .item .open{padding-left:44px}
+.picking .item .title{padding-right:0}
+.item.picked{border-color:var(--accent);background:var(--soft)}
+.ghrow{display:flex;gap:8px;position:sticky;top:0;z-index:2;background:var(--bg)}
+.ghrow .gh{position:static;flex:1;min-width:0}
+.gcheck{flex:none;display:grid;place-content:center;width:44px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:0}
+.pickbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);
+  padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px))}
+.pickbar div{max-width:1148px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pickbar b{margin-right:auto}
+.pickbar .go{background:var(--accent);border-color:var(--accent);color:var(--accent-fg);font-weight:700}
+.pickbar button:disabled{opacity:.5;cursor:default}
+body.picking .wrap{padding-bottom:130px}
+body.picking .detail{max-height:calc(100vh - 96px)}
+#sheet{display:none}
+@media print{
+  @page{size:A4 landscape;margin:10mm}
+  body.picking{background:#fff;color:#000;padding:0;font-size:10.5pt;line-height:1.45}
+  body.picking .wrap,body.picking .pickbar{display:none}
+  body.picking #sheet{display:block}
+  #sheet h1{font-size:14pt;margin:0 0 6px}
+  #sheet table{table-layout:fixed;font-size:10.5pt}
+  #sheet th,#sheet td{border:1px solid #777;padding:4px 6px;color:#000;white-space:pre-line}
+  #sheet th{background:#eee;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #sheet tr{break-inside:avoid}
+}
 </style>
 </head>
 <body>
@@ -237,6 +269,7 @@ body.viewing .detail{display:block}
     <button class="chip" id="fav">只看收藏</button>
     <select id="grp" aria-label="分組方式"><option value="contact">依聯絡人分組</option><option value="place">依提貨地點分組</option><option value="org">依公司分組</option><option value="">不分組</option></select>
     <button class="chip" id="unread">只看未讀</button>
+    <button class="chip" id="pick">列印</button>
   </div>
   <p class="count" id="count" aria-live="polite"></p>
   <div class="main">
@@ -294,6 +327,14 @@ body.viewing .detail{display:block}
   <section id="t-ana" hidden><div id="ana"></div></section>
 </div>
 </div>
+<div class="pickbar" id="pickbar" hidden><div>
+  <b id="pickn" aria-live="polite"></b>
+  <button class="chip" id="pickall">全選目前清單</button>
+  <button class="chip" id="picknone">清除</button>
+  <button class="chip" id="pickend">取消</button>
+  <button class="chip go" id="pickgo">列印</button>
+</div></div>
+<div id="sheet"></div>
 <script>
 const DATA=/*__SITE_DATA__*/null;
 const CASES=(DATA&&DATA.cases)||[];
@@ -339,7 +380,12 @@ function groupHead(g,open){
   h.append(el("span","arr","▶"),el("b",null,g.name),el("span","ph",[...g.tels].join("、")),
     el("span","e",due?`最早 ${md(due)} 截止`:""),el("span","n",g.rows.length+" 案"));
   h.onclick=()=>{gTouch.set(g.name,!open);render()};
-  return h;
+  if(!picking)return h;
+  // 列印模式：組別前面多一個「整組勾選」
+  const n=g.rows.filter(c=>picked.has(key(c))).length,all=n===g.rows.length;
+  const b=checkbox(el("button","gcheck"),all?"true":n?"mixed":"false");b.setAttribute("aria-label",`整組勾選：${g.name}`);
+  b.onclick=()=>{g.rows.forEach(c=>all?picked.delete(key(c)):picked.add(key(c)));render()};
+  const row=el("div","ghrow");row.append(b,h);return row;
 }
 // 預設停在最近有案件的日子，避免一打開就是空的
 const firstDay=src=>days.find(d=>CASES.some(c=>c.src===src&&c.ann===d))||TODAY;
@@ -450,6 +496,7 @@ function render(){
   }
   if(!useGrp)$("list").replaceChildren(...(rows.length?rows.map(card):[el("div","empty",
     CASES.length?st.q.trim()?"沒有符合的案件。這裡只搜得到近期公告，更早的請到 Notion 找。":"沒有符合的案件，換一天或清除篩選看看。":"還沒有資料。歸檔完成後網頁會自動更新。")]));
+  pickBar(rows);
   const shown=shownRows;
   const cur=shown.find(c=>key(c)===st.sel)||(wide()?shown[0]:null);
   document.body.classList.toggle("viewing",!!st.sel&&!!cur);
@@ -494,8 +541,65 @@ function card(c){
   const s=el("button","star",fav.has(key(c))?"★":"☆");
   s.setAttribute("aria-label","收藏");s.setAttribute("aria-pressed",fav.has(key(c)));
   s.onclick=()=>{fav.has(key(c))?fav.delete(key(c)):fav.add(key(c));store.set("fav",fav);render()};
+  if(picking){
+    // 整張卡片就是勾選框；不開明細、不標已讀
+    const on=picked.has(key(c));wrap.classList.toggle("picked",on);
+    checkbox(open,String(on));
+    open.onclick=()=>{on?picked.delete(key(c)):picked.add(key(c));render()};
+    wrap.append(open);return wrap;
+  }
   wrap.append(open,s);return wrap;
 }
+// ===== 列印：勾選案件 → A4 橫式表格 =====
+let picking=false;
+const picked=new Set();  // 換搜尋、換日期都保留，可以分幾次挑
+function checkbox(node,state){
+  node.setAttribute("role","checkbox");node.setAttribute("aria-checked",state);
+  node.prepend(el("i","box"));return node;
+}
+function pickBar(rows){
+  document.body.classList.toggle("picking",picking);
+  $("pickbar").hidden=!picking;$("pick").setAttribute("aria-pressed",picking);
+  const here=new Set(rows.map(key)),hidden=[...picked].filter(k=>!here.has(k)).length;
+  $("pickn").textContent=`已選 ${picked.size} 案`+(hidden?`（${hidden} 案不在目前清單）`:"");
+  $("pickgo").textContent=`列印 ${picked.size} 案`;
+  $("pickgo").disabled=!picked.size;$("picknone").disabled=!picked.size;
+}
+function startPick(){
+  picking=true;picked.clear();st.sel=null;
+  // 預先勾好清單裡收藏且未截止的案件
+  visible().filter(c=>fav.has(key(c))&&!isPast(c)).forEach(c=>picked.add(key(c)));
+  render();
+}
+function endPick(){picking=false;picked.clear();pickBar([])}
+// 印出來的順序和畫面一致：依截止時間，有分組就同組排在一起
+function sheetRows(){
+  const rows=CASES.filter(c=>picked.has(key(c))).sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.dueTime||"").localeCompare(b.dueTime||"")||a.id.localeCompare(b.id));
+  return st.grp?groupRows(rows).flatMap(g=>g.rows):rows;
+}
+function fillSheet(){
+  const rows=sheetRows(),t=el("table"),cols=el("colgroup"),head=el("thead"),hr=el("tr"),body=el("tbody");
+  [["結標日",12],["品名／數量",38],["公司",14],["提貨地點",16],["聯絡人／電話",20]].forEach(([name,w])=>{
+    const col=el("col");col.style.width=w+"%";cols.append(col);hr.append(el("th",null,name))});
+  head.append(hr);
+  rows.forEach(c=>{
+    const r=el("tr"),who=contactOf(c);
+    const due=c.due?`${md(c.due)}（${weekOf(c.due).slice(1)}）${c.dueTime?"\n"+c.dueTime:""}${isPast(c)?"\n已截止":""}`:"未列";
+    const items=c.src==="fpg"&&c.items.length?c.items.map(([n,q])=>`${n}　×${q}`).join("\n"):title(c);
+    r.append(el("td",null,due),el("td",null,`${items}\n案號 ${c.id}`),el("td",null,c.org||""),
+      el("td",null,c.place||""),el("td",null,c.contact?[who.name,who.tel].filter(Boolean).join("\n"):""));
+    body.append(r);
+  });
+  t.append(cols,head,body);
+  $("sheet").replaceChildren(el("h1",null,`標售案件　${rows.length} 案　（${md(taipeiToday())} 列印）`),t);
+}
+$("pick").onclick=()=>{if(picking){endPick();render()}else startPick()};
+$("pickend").onclick=()=>{endPick();render()};
+$("picknone").onclick=()=>{picked.clear();render()};
+$("pickall").onclick=()=>{visible().forEach(c=>picked.add(key(c)));render()};
+$("pickgo").onclick=()=>{fillSheet();print()};
+addEventListener("beforeprint",()=>{if(picking)fillSheet()});  // 用 ⌘P 也印勾選的案件
+addEventListener("keydown",e=>{if(e.key==="Escape"&&picking){endPick();render()}});
 const fmtSize=n=>n>=1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
 async function openAtt(f,btn,msg){
   const key=window.__SITE_KEY;msg.textContent="";
@@ -1099,6 +1203,7 @@ $("ctq").oninput=e=>{cs.q=e.target.value;renderContracts()};
 $("ctlink").hidden=!CT.length;
 function route(){
   const parts=location.hash.split("/"),on=parts[1]==="status",ct=parts[1]==="contracts";
+  if(on||ct)endPick();
   $("home").hidden=on||ct;$("status").hidden=!on;$("contracts").hidden=!ct;
   if(ct){renderContracts();scrollTo(0,0)}
   else if(on){ss.tab=TABS.some(t=>t[0]===parts[2])?parts[2]:"open";renderStatus();scrollTo(0,0)}else render();
