@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import html as htmllib
 import re
+from datetime import datetime, timedelta
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
 _SCRIPT_RE = re.compile(r"<(script|style)\b.*?</\1>", re.S | re.I)
@@ -75,3 +76,28 @@ def round_message(stamp: str, parts: list[str]) -> str:
     if not parts:
         return f"{head}\n今天沒有已報價、尚未截止的競標案"
     return "\n\n".join([head, *parts])
+
+
+WINDOW_MIN = 60  # 截止前多少分鐘開始發訊
+LEAD_MIN = 120  # 日曆同步每小時跑一次：截止前 2 小時內就先啟動追蹤，才不會錯過
+
+
+def due_at(case: dict, tz) -> datetime | None:
+    try:
+        return datetime.strptime(
+            f"{case['due']} {case.get('due_time') or '23:59:00'}", "%Y-%m-%d %H:%M:%S"
+        ).replace(tzinfo=tz)
+    except (KeyError, ValueError):
+        return None
+
+
+def watch_start(overview: dict, now: datetime, lead_min: int = LEAD_MIN) -> str:
+    """日曆同步用：有已報價競標案在 lead_min 分鐘內截止，就回傳追蹤開始時間 HH:MM，否則空字串。"""
+    dues = [
+        d for c in overview.get("cmp", {}).get("cases", [])
+        if c.get("state") == "已報價" and (d := due_at(c, now.tzinfo))
+        and now < d <= now + timedelta(minutes=lead_min)
+    ]
+    if not dues:
+        return ""
+    return max(now, min(dues) - timedelta(minutes=WINDOW_MIN)).strftime("%H:%M")

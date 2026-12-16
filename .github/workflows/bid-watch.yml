@@ -1,14 +1,14 @@
 name: 競標截止前追蹤 (FPG → Telegram)
 
-# 手動或由排程呼叫 workflow_dispatch：今天截止、已報價的競標案，
-# 從 start（台北時間）起每 every 分鐘發一次 Telegram，全部截止後自動結束。
+# 投標日曆同步（每小時）偵測到已報價競標案 2 小時內截止，就自動呼叫這裡；也可手動跑。
+# 每案在截止前 60 分鐘內每 every 分鐘發一次 Telegram，今天的案件都截止後自動結束。
 # 只讀，不送出任何報價。紀錄是公開的，不可印出案號、金額。
 on:
   workflow_dispatch:
     inputs:
       start:
-        description: 第一輪時間（台北，HH:MM）；早於現在就立刻開始
-        default: "16:00"
+        description: 第一輪最早時間（台北，HH:MM）；早於現在就立刻開始
+        default: "00:00"
       every:
         description: 間隔分鐘
         default: "10"
