@@ -65,6 +65,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}"
 
+      # 有已報價競標案 2 小時內截止 → 啟動截止前追蹤（已有追蹤在跑就不重複啟動）
+      - name: 啟動競標追蹤
+        if: always() && steps.sync.outputs.watch_start != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          START: ${{ steps.sync.outputs.watch_start }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/bid-watch.yml/runs"
+          active=0
+          for s in queued in_progress waiting pending; do
+            n=$(gh api "$runs?status=$s&per_page=1" --jq .total_count)
+            active=$((active + n))
+          done
+          if [ "$active" -gt 0 ]; then
+            echo "競標追蹤已在執行，不重複啟動"
+          else
+            gh workflow run bid-watch.yml --repo "$GITHUB_REPOSITORY" --ref "${{ github.ref_name }}" -f start="$START"
+          fi
+
       - name: 同步失敗通知
         if: failure()
         continue-on-error: true

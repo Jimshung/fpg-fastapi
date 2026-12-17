@@ -1,6 +1,8 @@
-"""競標截止前追蹤：今天截止、已報價的競標案，從指定時間起每 N 分鐘發一次 Telegram。
+"""競標截止前追蹤：今天截止、已報價的競標案，各在截止前 60 分鐘內每 N 分鐘發一次 Telegram。
 
-python -m app.scripts.run_bid_watch --start 16:00 --every 10
+平常由投標日曆同步（每小時）偵測到快截止的案件時自動啟動，不必手動跑。
+
+python -m app.scripts.run_bid_watch --every 10
 python -m app.scripts.run_bid_watch --once --dry-run   # 立刻跑一輪，只印筆數
 執行紀錄是公開的：不可印出案號、金額，內容只送 Telegram。
 """
@@ -14,7 +16,14 @@ from datetime import datetime, timedelta
 from app.core.config import settings
 from app.scripts.run_bid_calendar import send_telegram
 from app.services.bid_calendar import TAIPEI
-from app.services.bid_watch import case_message, due_today, ranking_snippets, round_message
+from app.services.bid_watch import (
+    WINDOW_MIN,
+    case_message,
+    due_at,
+    due_today,
+    ranking_snippets,
+    round_message,
+)
 from app.services.fpg_bid_list_parser import parse_bid_list
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.fpg_overview_parser import parse_bid_overview
@@ -58,31 +67,43 @@ async def watched_cases(fpg: FpgHttpClient, today: str) -> list[tuple[dict, list
     return out
 
 
-def _at(today: datetime, hhmm: str) -> datetime:
+def _at(day: datetime, hhmm: str) -> datetime:
     h, m = (int(x) for x in hhmm.split(":")[:2])
-    return today.replace(hour=h, minute=m, second=0, microsecond=0)
+    return day.replace(hour=h, minute=m, second=0, microsecond=0)
 
 
-def _due_at(now: datetime, due_time: str) -> datetime:
-    return _at(now, due_time or "23:59")
-
-
-async def one_round(args: argparse.Namespace, dues: dict[str, str]) -> datetime | None:
-    """跑一輪；回傳最晚的截止時間（沒有案件回傳 None）。"""
+async def one_round(args: argparse.Namespace, dues: dict[str, str]) -> list[datetime]:
+    """跑一輪：截止前 WINDOW_MIN 分鐘內的案件發 Telegram。回傳還沒截止（含寬限）的截止時間。"""
     now = datetime.now(TAIPEI)
     async with FpgHttpClient(login_retries=args.login_retries) as fpg:
         await fpg.login()
         cases = await watched_cases(fpg, now.date().isoformat())
-    logger.info("追蹤中的競標案：%s 筆", len(cases))
-    parts = []
+    parts, upcoming = [], []
     for case, snippets in cases:
-        parts.append(case_message(case, snippets, dues.get(case["id"], "")))
-        dues[case["id"]] = case.get("due_time", "")
-    if not args.dry_run:
+        due = due_at(case, TAIPEI)
+        if not due or now > due + GRACE:
+            continue
+        upcoming.append(due)
+        if args.once or now >= due - timedelta(minutes=WINDOW_MIN):
+            parts.append(case_message(case, snippets, dues.get(case["id"], "")))
+            dues[case["id"]] = case.get("due_time", "")
+    logger.info("今天截止的已報價競標案：%s 筆，這輪發訊 %s 筆", len(upcoming), len(parts))
+    if not args.dry_run and (parts or args.once):
         await send_telegram(round_message(now.strftime("%H:%M"), parts))
-    if not cases:
+    return upcoming
+
+
+def next_slot(slot: datetime, every: int, upcoming: list[datetime]) -> datetime | None:
+    """下一輪時間；離最近一案的發訊時段還遠就直接睡到那時（最多 30 分鐘後再看一次清單）。"""
+    if not upcoming:
         return None
-    return max(_due_at(now, c.get("due_time", "")) for c, _ in cases)
+    step = slot + timedelta(minutes=every)
+    if step > max(upcoming) + GRACE:
+        return None
+    window = min(upcoming) - timedelta(minutes=WINDOW_MIN)
+    if window > step:
+        step = min(window, slot + timedelta(minutes=30))
+    return step
 
 
 async def run(args: argparse.Namespace) -> int:
@@ -94,14 +115,14 @@ async def run(args: argparse.Namespace) -> int:
     stop = _at(now, HARD_STOP)
     dues: dict[str, str] = {}
     failures = 0
-    latest: datetime | None = stop  # 第一輪成功前不知道截止時間，先當最晚
+    upcoming: list[datetime] = [stop]  # 第一輪成功前不知道截止時間
     while True:
         wait = (slot - datetime.now(TAIPEI)).total_seconds()
         if wait > 0:
             logger.info("等待 %.0f 秒到下一輪", wait)
             await asyncio.sleep(wait)
         try:
-            latest = await one_round(args, dues)
+            upcoming = await one_round(args, dues)
             failures = 0
         except Exception as exc:  # noqa: BLE001
             failures += 1
@@ -110,15 +131,19 @@ async def run(args: argparse.Namespace) -> int:
                 return 1
         if args.once:
             return 0
-        slot += timedelta(minutes=args.every)
-        if latest is None or slot > latest + GRACE or slot > stop:
-            logger.info("所有追蹤案已截止，結束")
+        # 失敗時不照 next_slot 睡（最長 30 分鐘），隔一個間隔就重試，才不會錯過發訊時段
+        nxt = slot + timedelta(minutes=args.every) if failures else next_slot(slot, args.every, upcoming)
+        if nxt is None or nxt > stop:
+            if failures:
+                return 1
+            logger.info("今天的競標案都已截止，結束")
             return 0
+        slot = nxt
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="競標截止前每 N 分鐘 Telegram 追蹤")
-    parser.add_argument("--start", default="16:00", help="台北時間 HH:MM，第一輪的時間")
+    parser.add_argument("--start", default="00:00", help="台北時間 HH:MM，第一輪最早的時間；預設立刻")
     parser.add_argument("--every", type=int, default=10, help="間隔分鐘")
     parser.add_argument("--once", action="store_true", help="立刻跑一輪就結束")
     parser.add_argument("--dry-run", action="store_true", help="不發 Telegram")

@@ -18,6 +18,7 @@ from app.core.config import settings
 from app.services.bid_record_sync import record_quoted
 from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
 from app.services.bid_pending import keywords_for, morning_summary, pending_events, plan_pending
+from app.services.bid_watch import watch_start
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.google_calendar import GoogleCalendar
 from app.services.notion_archive_service import NotionArchiveService
@@ -34,12 +35,17 @@ async def send_telegram(text: str) -> None:
                 raise RuntimeError(f"Telegram 傳送失敗 HTTP {res.status}")
 
 
-def report_changed(changed: bool) -> None:
-    """告訴 workflow 這次日曆有沒有變動（有才需要重建網頁）。只寫旗標，不含案件內容。"""
+def report_output(name: str, value: str) -> None:
+    """寫 workflow 的 step output。只寫旗標或時間，不含案件內容。"""
     path = os.environ.get("GITHUB_OUTPUT")
     if path:
         with open(path, "a", encoding="utf-8") as fh:
-            fh.write(f"changed={'true' if changed else 'false'}\n")
+            fh.write(f"{name}={value}\n")
+
+
+def report_changed(changed: bool) -> None:
+    """告訴 workflow 這次日曆有沒有變動（有才需要重建網頁）。"""
+    report_output("changed", "true" if changed else "false")
 
 
 async def apply(calendar: GoogleCalendar, changes: list[Change]) -> None:
@@ -94,6 +100,10 @@ async def run(args: argparse.Namespace) -> int:
         if not args.dry_run:
             await record_bids(fpg, overview)
     now = datetime.now(TAIPEI)
+    # 快截止的已報價競標案 → 告訴 workflow 啟動截止前追蹤
+    if start := watch_start(overview, now):
+        logger.info("有競標案快截止，追蹤從 %s 開始", start)
+        report_output("watch_start", start)
     complete = lists_complete(overview)
     async with GoogleCalendar(key, calendar_id) as calendar:
         existing = await calendar.list_events(now - timedelta(days=1))
