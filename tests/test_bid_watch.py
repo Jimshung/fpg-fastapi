@@ -1,3 +1,6 @@
+import argparse
+import asyncio
+
 from app.services.bid_watch import case_message, due_today, ranking_snippets, round_message
 
 
@@ -76,3 +79,35 @@ def test_next_slot(monkeypatch):
     assert next_slot(t(10, 0), 10, [t(13, 0)]) == t(10, 30)
     assert next_slot(t(11, 40), 10, [t(13, 0)]) == t(12, 0)
     assert next_slot(t(16, 0), 10, []) is None
+
+
+def test_failed_first_round_retries_after_one_interval(monkeypatch):
+    for k in ("FPG_USERNAME", "FPG_PASSWORD"):
+        monkeypatch.setenv(k, "x")
+    monkeypatch.setenv("LOGIN_URL", "https://example.com/")
+    from app.scripts import run_bid_watch as watch
+
+    class Clock(datetime):
+        current = datetime(2026, 12, 15, 15, 0, tzinfo=TPE)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    async def sleep(seconds):
+        Clock.current += timedelta(seconds=seconds)
+
+    rounds = []
+
+    async def one_round(args, dues):
+        rounds.append(Clock.current.strftime("%H:%M"))
+        if len(rounds) == 1:
+            raise RuntimeError("login")
+        return []
+
+    monkeypatch.setattr(watch, "datetime", Clock)
+    monkeypatch.setattr(watch.asyncio, "sleep", sleep)
+    monkeypatch.setattr(watch, "one_round", one_round)
+    args = argparse.Namespace(start="00:00", every=10, once=False, dry_run=True)
+    assert asyncio.run(watch.run(args)) == 0
+    assert rounds == ["15:00", "15:10"]

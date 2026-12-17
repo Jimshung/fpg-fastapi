@@ -131,8 +131,11 @@ async def run(args: argparse.Namespace) -> int:
                 return 1
         if args.once:
             return 0
-        nxt = next_slot(slot, args.every, upcoming)
+        # 失敗時不照 next_slot 睡（最長 30 分鐘），隔一個間隔就重試，才不會錯過發訊時段
+        nxt = slot + timedelta(minutes=args.every) if failures else next_slot(slot, args.every, upcoming)
         if nxt is None or nxt > stop:
+            if failures:
+                return 1
             logger.info("今天的競標案都已截止，結束")
             return 0
         slot = nxt
