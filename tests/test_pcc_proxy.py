@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -53,8 +54,8 @@ def fake_session(payload):
     class Resp:
         status = 200
 
-        async def json(self, **_):
-            return payload
+        async def text(self, **_):
+            return payload if isinstance(payload, str) else json.dumps(payload)
 
         async def __aenter__(self):
             return self
@@ -83,4 +84,31 @@ def test_relay_proxy_error_raises():
     c = make()
     c._session = fake_session({"status": 403, "error": "forbidden"})
     with pytest.raises(RuntimeError, match="forbidden"):
+        run(c._relay_get(URL))
+
+
+def test_relay_non_json_retries_then_shows_snippet(monkeypatch):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr("app.services.pcc_http_client.asyncio.sleep", no_sleep)
+    calls = []
+    sess = fake_session("<html>Exception: Service invoked too many times</html>")
+    orig = sess.get
+    sess.get = lambda *a, **k: (calls.append(1), orig(*a, **k))[1]
+    c = make()
+    c._session = sess
+    with pytest.raises(RuntimeError, match="Service invoked too many times"):
+        run(c._relay_get(URL))
+    assert len(calls) == 3
+
+
+def test_relay_empty_body_reports_empty(monkeypatch):
+    async def no_sleep(_):
+        return None
+
+    monkeypatch.setattr("app.services.pcc_http_client.asyncio.sleep", no_sleep)
+    c = make()
+    c._session = fake_session("")
+    with pytest.raises(RuntimeError, match="空內容"):
         run(c._relay_get(URL))
