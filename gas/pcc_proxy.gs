@@ -26,11 +26,17 @@ function doGet(e) {
   if (url.indexOf(ALLOWED_PREFIX) !== 0) {
     return json_({ status: 400, error: 'url not allowed' });
   }
-  const res = UrlFetchApp.fetch(url, {
-    muteHttpExceptions: true,
-    followRedirects: true,
-  });
-  return json_({ status: res.getResponseCode(), body: res.getContentText() });
+  try {
+    const res = UrlFetchApp.fetch(url, {
+      muteHttpExceptions: true,
+      followRedirects: true,
+    });
+    return json_({ status: res.getResponseCode(), body: res.getContentText() });
+  } catch (err) {
+    // 抓取例外（逾時、連不上 PCC、UrlFetch 配額用完）一律回 JSON，
+    // 否則 GAS 會回 HTML 錯誤頁，呼叫端只看得到「非 JSON」
+    return json_({ status: 502, error: 'fetch failed: ' + String(err) });
+  }
 }
 
 function json_(obj) {

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import re
@@ -189,12 +190,13 @@ class PccHttpClient:
                     self.proxy_url, params={"key": self.proxy_key, "url": url}
                 ) as resp:
                     http_status = resp.status
+                    raw = await resp.text(errors="replace")
                     try:
-                        data = await resp.json(content_type=None)
-                    except Exception as exc:  # noqa: BLE001
+                        data = json.loads(raw)
+                    except ValueError as exc:
+                        snippet = " ".join(raw[:200].split()) or "（空內容）"
                         raise ValueError(
-                            f"PCC 代理回應非 JSON（HTTP {http_status}，"
-                            f"疑似 GAS 逾時或 PCC 無回應）：{exc}"
+                            f"PCC 代理回應非 JSON（HTTP {http_status}）：{snippet}"
                         ) from exc
                 break
             except (ValueError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
