@@ -177,16 +177,35 @@ class PccHttpClient:
             return resp.status, html
 
     async def _relay_get(self, url: str) -> tuple[int, str]:
-        """經 GAS 代理抓 PCC 頁面，回傳 (PCC 狀態碼, 內文)。"""
-        async with self.session.get(
-            self.proxy_url, params={"key": self.proxy_key, "url": url}
-        ) as resp:
+        """經 GAS 代理抓 PCC 頁面，回傳 (PCC 狀態碼, 內文)。
+
+        代理偶爾回空內容或非 JSON（GAS 逾時、PCC 太慢），這類暫時性狀況重試 2 次。
+        """
+        attempts = 3
+        data = None
+        for attempt in range(1, attempts + 1):
             try:
-                data = await resp.json(content_type=None)
-            except Exception as exc:  # noqa: BLE001
-                raise RuntimeError(
-                    f"PCC 代理回應非 JSON（HTTP {resp.status}）：{exc}"
-                ) from exc
+                async with self.session.get(
+                    self.proxy_url, params={"key": self.proxy_key, "url": url}
+                ) as resp:
+                    http_status = resp.status
+                    try:
+                        data = await resp.json(content_type=None)
+                    except Exception as exc:  # noqa: BLE001
+                        raise ValueError(
+                            f"PCC 代理回應非 JSON（HTTP {http_status}，"
+                            f"疑似 GAS 逾時或 PCC 無回應）：{exc}"
+                        ) from exc
+                break
+            except (ValueError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+                if attempt >= attempts:
+                    raise RuntimeError(
+                        f"{exc}（已重試 {attempts} 次）"
+                    ) from exc
+                logger.warning(
+                    "PCC 代理回應異常 (%d/%d)：%s，稍後重試", attempt, attempts, exc
+                )
+                await asyncio.sleep(10 * attempt)
         if data.get("error"):  # 代理本身拒絕（金鑰錯誤、網址不在白名單）
             raise RuntimeError(f"PCC 代理拒絕請求：{data['error']}")
         status = int(data.get("status", 0))

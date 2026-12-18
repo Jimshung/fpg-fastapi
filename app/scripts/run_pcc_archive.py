@@ -215,6 +215,13 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 digest_path,
             )
             return WAF_EXIT_CODE
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("PCC 搜尋失敗")
+            write_digest(
+                f"❌ PCC 搜尋失敗（{range_label}），未擷取任何案件\n原因：{exc}",
+                digest_path,
+            )
+            return 1
         if args.catch_up and bases:
             archived = await notion.archived_pks_since(start)
             total = len(bases)
