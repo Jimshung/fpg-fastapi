@@ -537,7 +537,7 @@ function card(c){
     el("span","sub",c.src==="pcc"?`底價 ${c.price||"未列"}`:`${c.items.length} 項品項・${c.files?c.files+" 個附件":"無附件"}`));
   const bid=bidOf(c);
   if(bid)open.append(el("span","bid",bidText(bid.quote)));
-  open.onclick=()=>{listY=scrollY;st.sel=key(c);read.add(key(c));store.set("read",read);render();if(!wide())scrollTo(0,0)};
+  open.onclick=()=>{st.sel=key(c);read.add(key(c));store.set("read",read);render();if(!wide())scrollTo(0,0)};
   const s=el("button","star",fav.has(key(c))?"★":"☆");
   s.setAttribute("aria-label","收藏");s.setAttribute("aria-pressed",fav.has(key(c)));
   s.onclick=()=>{fav.has(key(c))?fav.delete(key(c)):fav.add(key(c));store.set("fav",fav);render()};
@@ -785,12 +785,10 @@ function lineButton(c,box){
   },"image/jpeg",0.92);
   return [b,out];
 }
-let listY=0;  // 手機打開明細前，清單捲到哪裡
 function detail(c){
   const box=$("detail");
   if(!c){box.replaceChildren(el("div","empty","選一個案件看內容"));return}
-  // 手機點案件會捲到明細頂端；回清單時回到原本看到的位置，不用從頭再找
-  const back=el("button","back","← 回清單");back.onclick=()=>{st.sel=null;render();if(!wide())scrollTo(0,listY)};
+  const back=el("button","back","← 回清單");back.onclick=()=>{st.sel=null;render()};
   const dl=el("dl"),rows=[["案號",c.id],["公告日",c.ann],["截止",(c.due||"未列")+(c.dueTime?" "+c.dueTime:"")]];
   if(c.dueNote)rows.push(["截止異動",c.dueNote]);
   if(c.src==="pcc"){
@@ -929,7 +927,7 @@ function stDue(r){
 }
 function openCase(c){
   st.src="fpg";st.sel=key(c);st.dueMode=false;st.fav=false;st.range=0;st.q="";st.area="";st.day=c.ann;$("q").value="";
-  listY=0;read.add(key(c));store.set("read",read);location.hash="#/";
+  read.add(key(c));store.set("read",read);location.hash="#/";
 }
 const money=(q,n)=>(q.currency==="TWD"?"NT$ ":q.currency+" ")+fmt(n);
 const quoteTotal=q=>q.items.every(i=>i.amount!=null)?q.items.reduce((n,i)=>n+i.amount,0):null;
