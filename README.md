@@ -22,7 +22,7 @@
 
 ## 環境需求
 
-- Python 3.9+
+- Python 3.10+（GitHub Actions 用 3.12）
 - 建議虛擬環境：`fpg_venv`
 
 ```bash

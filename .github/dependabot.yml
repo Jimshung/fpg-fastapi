@@ -1,0 +1,13 @@
+# 每週檢查一次 Python 套件，合併成一個升級 PR；CI 會先跑測試。
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    groups:
+      python:
+        patterns: ["*"]
