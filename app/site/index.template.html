@@ -78,9 +78,9 @@ h1{font-size:22px;margin:0}
 .gh .n{margin-left:auto;background:var(--accent);color:var(--accent-fg);border-radius:999px;padding:1px 9px;font-size:12px}
 .gh .e{color:var(--muted);font-size:12px;white-space:nowrap}
 .gh b,.gh .n{white-space:nowrap}
-/* 欄位窄時分兩行：姓名＋案數一行，電話＋最早截止一行 */
-.list{container-type:inline-size}
-@container (max-width:430px){
+/* 欄位窄時分兩行：姓名＋案數一行，電話＋最早截止一行。
+   不可改用 container query：iPhone（WebKit）點開分組重繪清單時，捲動位置會歸零 */
+@media (max-width:462px),(min-width:860px) and (max-width:1080px){
   .gh{flex-wrap:wrap;row-gap:0}
   .gh .n{order:1}
   .gh::after{content:"";order:2;flex-basis:100%}

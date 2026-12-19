@@ -171,6 +171,12 @@ def test_default_view_skips_empty_today():
     assert "st.dueMode=hasDueToday();" in text_
 
 
+def test_list_has_no_container_query():
+    # WebKit 在 container-type 的清單重繪時會把捲動位置歸零（手機點開分組跳到最頂端）
+    text_ = (Path("app/site") / "index.template.html").read_text(encoding="utf-8")
+    assert "container-type" not in text_
+
+
 def test_pcc_record_line_image_fields():
     from app.services.site_data import pcc_record
 
