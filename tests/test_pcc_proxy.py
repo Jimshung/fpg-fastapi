@@ -39,7 +39,7 @@ def test_proxy_skips_csrf_and_searches_via_get(monkeypatch):
 
     async def fake_relay(url):
         seen.append(url)
-        return 200, "<html></html>"
+        return 200, "<td>查無任何資料</td>共有 0 筆資料"
 
     monkeypatch.setattr(c, "_relay_get", fake_relay)
     assert run(c._refresh_csrf()) == ""
