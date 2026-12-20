@@ -80,6 +80,18 @@ def parse_result_total(html: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+def is_confirmed_empty(html: str) -> bool:
+    """頁面是否明確表示查無案件。
+
+    只看「解析不到案件」會把維護頁、改版、空白頁誤當成當天沒有新案。
+    真正零筆的結果頁（2026-12 實測）有「查無任何資料」與「共有 0 筆資料」。
+    """
+    if "查無任何資料" in html:
+        return True
+    text = re.sub(r"<[^>]+>", " ", html)
+    return bool(re.search(r"共有\s*0\s*筆資料", text))
+
+
 def parse_search_summaries(html: str) -> list[PccAssetRecord]:
     """解析查詢結果列表列。"""
     records: list[PccAssetRecord] = []

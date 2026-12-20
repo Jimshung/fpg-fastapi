@@ -16,6 +16,7 @@ from app.core.config import settings
 from app.models.pcc_asset_record import PccAssetRecord
 from app.services.pcc_parser import (
     BASE,
+    is_confirmed_empty,
     parse_csrf,
     parse_detail,
     parse_displaytag_pages,
@@ -67,6 +68,10 @@ def is_waf_blocked(html: str) -> bool:
 
 class PccWafBlockedError(RuntimeError):
     """PCC 回傳 WAF 封鎖頁；繼續請求只會加深封鎖，應立即停止。"""
+
+
+class PccUnexpectedPageError(RuntimeError):
+    """搜尋回應不是可辨識的結果頁（維護、改版、空白頁等），不可當成零筆。"""
 
 
 def summarize_response(status: int, headers, html: str, limit: int = 300) -> str:
@@ -245,8 +250,8 @@ class PccHttpClient:
                 "searchEndTenderDeadline": dead_end,
                 "pageModel.rowsPerPage": str(rows_per_page),
             }
-            _, html = await self._relay_get(f"{SEARCH}?{urlencode(query)}")
-            return await self._collect_pages(html, label)
+            status, html = await self._relay_get(f"{SEARCH}?{urlencode(query)}")
+            return await self._collect_pages(html, label, status=status)
         form = {
             "_csrf": self._csrf,
             "searchTenderCaseNo": "",
@@ -268,14 +273,23 @@ class PccHttpClient:
                 "Content-Type": "application/x-www-form-urlencoded",
             },
         ) as resp:
+            status = resp.status
             html = await resp.text(errors="replace")
-            self._raise_if_waf_blocked(resp.status, resp.headers, html)
+            self._raise_if_waf_blocked(status, resp.headers, html)
 
-        return await self._collect_pages(html, label)
+        return await self._collect_pages(html, label, status=status)
 
-    async def _collect_pages(self, html: str, label: str) -> list[PccAssetRecord]:
+    async def _collect_pages(
+        self, html: str, label: str, *, status: int = 200
+    ) -> list[PccAssetRecord]:
         total = parse_result_total(html)
         records = parse_search_summaries(html)
+        if not records and (total or status >= 400 or not is_confirmed_empty(html)):
+            raise PccUnexpectedPageError(
+                f"PCC 回應不是可辨識的查詢結果，無法確認是否沒有新案"
+                f"（標示 {total} 筆、解析到 0 筆；"
+                f"{summarize_response(status, {}, html, limit=100)}）"
+            )
         seen = {r.pk for r in records}
         logger.info(
             "PCC %s：共 %s 筆，本頁 %s 筆",
