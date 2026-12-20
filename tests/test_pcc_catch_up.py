@@ -13,22 +13,28 @@ from app.services.pcc_notion_archive_service import PccNotionArchiveService
 TODAY = date(2026, 11, 21)
 
 
-def test_range_starts_at_latest_archived_day_inclusive():
-    assert resolve_catch_up_range(date(2026, 11, 18), TODAY) == (date(2026, 11, 18), TODAY)
+def test_range_always_looks_back_even_if_notion_has_newer_cases():
+    # 備援或手動補件先寫入新案後，之前缺的仍要補得到
+    assert resolve_catch_up_range(TODAY, TODAY, max_days=14) == (date(2026, 11, 7), TODAY)
 
 
 def test_range_is_capped():
     assert resolve_catch_up_range(date(2026, 1, 1), TODAY, max_days=14) == (date(2026, 11, 7), TODAY)
 
 
-def test_range_without_data_or_future_date_is_today():
+def test_range_without_data_is_today():
     assert resolve_catch_up_range(None, TODAY) == (TODAY, TODAY)
-    assert resolve_catch_up_range(date(2026, 12, 1), TODAY) == (TODAY, TODAY)
 
 
 def test_select_unarchived_keeps_only_missing():
     bases = [PccAssetRecord(pk=p) for p in ("1", "2", "3")]
-    assert [b.pk for b in select_unarchived(bases, {"2"})] == ["1", "3"]
+    assert [b.pk for b in select_unarchived(bases, {"2": "2026-11-20"})] == ["1", "3"]
+
+
+def test_select_unarchived_refetches_corrected_notice():
+    base = PccAssetRecord(pk="2", announce_date="2026-11-21")
+    assert select_unarchived([base], {"2": "2026-11-20"}) == [base]
+    assert select_unarchived([base], {"2": "2026-11-21"}) == []
 
 
 def test_catch_up_flag_parses():
@@ -56,12 +62,15 @@ def _page(pk, day):
     }
 
 
-def test_archived_pks_paginates_and_excludes_error_status():
+def test_archived_dates_paginates_and_excludes_error_status():
     n = _FakeNotion([
         {"results": [_page("A", "2026-11-20")], "has_more": True, "next_cursor": "c1"},
         {"results": [_page("B", "2026-11-21")], "has_more": False},
     ])
-    assert asyncio.run(n.archived_pks_since(date(2026, 11, 20))) == {"A", "B"}
+    assert asyncio.run(n.archived_dates_since(date(2026, 11, 20))) == {
+        "A": "2026-11-20",
+        "B": "2026-11-21",
+    }
     assert n.bodies[1]["start_cursor"] == "c1"
     conds = n.bodies[0]["filter"]["and"]
     assert {"property": "狀態", "select": {"does_not_equal": "error"}} in conds
@@ -106,8 +115,8 @@ def _wire(monkeypatch, tmp_path, *, search):
         async def latest_announce_date(self):
             return date(2026, 11, 18)
 
-        async def archived_pks_since(self, start):
-            return {"old"}
+        async def archived_dates_since(self, start):
+            return {"old": "2026-11-18"}
 
         async def ensure_schema(self):
             return {}
@@ -138,7 +147,7 @@ def test_catch_up_fetches_only_unarchived(monkeypatch, tmp_path):
         search=lambda: [PccAssetRecord(pk="old"), PccAssetRecord(pk="new")],
     )
     assert asyncio.run(runmod.run_pcc_archive(args)) == 0
-    assert calls["searched"] == (date(2026, 11, 18), TODAY)
+    assert calls["searched"] == (date(2026, 11, 7), TODAY)
     assert calls["fetched"] == ["new"] and calls["upserted"] == ["new"]
 
 
@@ -147,6 +156,11 @@ def test_catch_up_waf_block_exits_3(monkeypatch, tmp_path):
         raise PccWafBlockedError("blocked")
 
     calls, args = _wire(monkeypatch, tmp_path, search=blocked)
+
+    async def no_fallback(*a, **kw):
+        raise RuntimeError("openfun down")
+
+    monkeypatch.setattr(runmod, "collect_fallback", no_fallback)
     assert asyncio.run(runmod.run_pcc_archive(args)) == runmod.WAF_EXIT_CODE
     assert calls["fetched"] == []
     assert "WAF" in (tmp_path / "d.txt").read_text()

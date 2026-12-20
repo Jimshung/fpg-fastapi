@@ -16,6 +16,8 @@
 - 免登入 HTTP（[web.pcc.gov.tw](https://web.pcc.gov.tw)）
 - **日常節奏與台塑相同**：依**公告日**搜尋（預設今天）→ 詳情頁 → Notion
 - 寫入獨立 database（`PCC_NOTION_DATABASE_ID`），以系統 `pk` 去重 upsert
+- 排程用 `--catch-up`：每次回看近 14 天，只補尚未歸檔或公告日已更新的案件
+- **備援**：PCC 連不上或封鎖時，改用 [openfun 標案 API](https://pcc-api.openfun.app/)（非官方，實測約涵蓋三分之二）。只新增、不覆蓋；Telegram 會標明「可能有缺案」並列出需自行查看的案件。PCC 恢復後自動補齊近 14 天
 - 頁面 body 寫入**案情摘要**（來源短連結置頂、機關／財物／日期／底價／聯絡／資格等），side peek 不必點 View details
 - 桌面表格依**公告日**排序；本月／下月 view 依**截止投標**（作業篩選用）
 - 可選：`--deadline-from` 依截止投標做歷史回填（一次性）
@@ -157,6 +159,7 @@ app/
     fpg_parser.py
     notion_archive_service.py      # 台塑 Notion
     pcc_http_client.py             # 採購網 HTTP（公告日／截止投標搜尋）
+    pcc_openfun_client.py         # PCC 連不上時的備援（openfun API）
     pcc_parser.py
     pcc_notion_archive_service.py  # 財物變賣 Notion（含案情摘要 body）
     taiwan_case_filter.py

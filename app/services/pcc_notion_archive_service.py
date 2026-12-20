@@ -335,9 +335,9 @@ class PccNotionArchiveService:
                 return date.fromisoformat(start[:10])
         return None
 
-    async def archived_pks_since(self, start: date) -> set[str]:
-        """公告日期 >= start 且狀態不是 error 的系統PK（已成功歸檔者）。"""
-        pks: set[str] = set()
+    async def archived_dates_since(self, start: date) -> dict[str, str]:
+        """公告日期 >= start 且狀態不是 error 者：系統PK → 公告日 YYYY-MM-DD。"""
+        pks: dict[str, str] = {}
         body: dict = {
             "filter": {
                 "and": [
@@ -352,12 +352,12 @@ class PccNotionArchiveService:
                 "POST", f"/databases/{self.database_id}/query", json_body=body
             )
             for page in data.get("results") or []:
-                rich = (page.get("properties", {}).get("系統PK") or {}).get(
-                    "rich_text"
-                ) or []
+                props = page.get("properties", {})
+                rich = (props.get("系統PK") or {}).get("rich_text") or []
                 pk = "".join(t.get("plain_text", "") for t in rich).strip()
                 if pk:
-                    pks.add(pk)
+                    day = ((props.get("公告日期") or {}).get("date") or {}).get("start")
+                    pks[pk] = (day or "")[:10]
             if not data.get("has_more") or not data.get("next_cursor"):
                 return pks
             body["start_cursor"] = data["next_cursor"]

@@ -8,7 +8,9 @@
 
 低頻探測＋自動補洞（排程用）:
   python -m app.scripts.run_pcc_archive --catch-up
-  # 從 Notion 最新公告日補到今天（最多回推 CATCH_UP_MAX_DAYS 天），只擷取尚未成功歸檔的案件
+  # 每次回看 CATCH_UP_MAX_DAYS 天，只擷取尚未成功歸檔、或公告日已更新（更正公告）的案件
+
+PCC 連不上或封鎖時，公告日模式會改用 openfun 備援（只新增、不覆蓋；資料可能有缺）。
 
 歷史回填（依截止投標）:
   python -m app.scripts.run_pcc_archive --deadline-from 2026/07/29
@@ -29,9 +31,11 @@ from app.services.pcc_http_client import (
     PccWafBlockedError,
 )
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
+from app.services.pcc_openfun_client import OpenfunError, PccOpenfunClient
 from app.utils.telegram_digest import (
     DEFAULT_DIGEST_PATH,
     build_pcc_digest,
+    clip,
     write_digest,
 )
 
@@ -67,7 +71,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--catch-up",
         action="store_true",
-        help="從 Notion 最新公告日補到今天，只擷取尚未成功歸檔的案件（與日期參數互斥）",
+        help="回看近 14 天，只擷取尚未成功歸檔的案件（與日期參數互斥）",
     )
     parser.add_argument(
         "--limit",
@@ -112,16 +116,30 @@ def resolve_announce_range(args: argparse.Namespace) -> tuple[date, date]:
 def resolve_catch_up_range(
     latest: date | None, today: date, *, max_days: int = 14
 ) -> tuple[date, date]:
-    """補洞區間：從 Notion 最新公告日（含當天，可能只歸檔了一部分）到今天。"""
-    floor = today - timedelta(days=max_days)
-    if latest is None or latest > today:
+    """補洞區間：固定回看 max_days 天到今天；資料庫是空的就只看今天。
+
+    不能從 Notion 最新公告日開始：備援來源或手動補件會先寫入較新的案件，
+    PCC 恢復後，之前缺的就永遠不會補到。
+    """
+    if latest is None:
         return today, today
-    return max(latest, floor), today
+    return today - timedelta(days=max_days), today
 
 
-def select_unarchived(bases: list, archived_pks: set[str]) -> list:
-    """只留尚未成功歸檔的案件，避免每次探測都重抓詳情頁。"""
-    return [b for b in bases if b.pk not in archived_pks]
+def resolve_fallback_start(start: date, latest: date | None) -> date:
+    """備援區間起點：openfun 單日清單約 4MB，只從最新公告日前幾天看起。"""
+    if latest is None:
+        return start
+    return max(start, latest - timedelta(days=FALLBACK_OVERLAP_DAYS))
+
+
+def select_unarchived(bases: list, archived: dict[str, str]) -> list:
+    """只留尚未成功歸檔、或公告日比 Notion 新（更正公告）的案件。"""
+    return [
+        b
+        for b in bases
+        if b.pk not in archived or (b.announce_date or "") > archived[b.pk]
+    ]
 
 
 def resolve_deadline_range(args: argparse.Namespace) -> tuple[date, date]:
@@ -144,6 +162,7 @@ def _emit_digest(
     ok: int,
     err: int,
     elapsed_s: float,
+    notes: list[str] | None = None,
 ) -> None:
     text = build_pcc_digest(
         range_label=range_label,
@@ -151,6 +170,7 @@ def _emit_digest(
         ok=ok,
         err=err,
         elapsed_s=elapsed_s,
+        notes=notes or (),
     )
     write_digest(text, path)
     logger.info("已寫入 Telegram digest → %s（%s 字）", path, len(text))
@@ -159,6 +179,53 @@ def _emit_digest(
 WAF_EXIT_CODE = 3
 # --catch-up 最多回推天數
 CATCH_UP_MAX_DAYS = 14
+# 備援：往最新公告日前多看幾天；往前多久的 Notion 案件算「已存在」；區間上限
+FALLBACK_OVERLAP_DAYS = 3
+FALLBACK_KNOWN_DAYS = 90
+FALLBACK_MAX_DAYS = 14
+
+
+async def collect_fallback(
+    notion, start: date, end: date, reason: str, *, limit: int = 0
+) -> tuple[list, list[str]]:
+    """從 openfun 取 Notion 還沒有的案件；回傳 (紀錄, Telegram 註記)。
+
+    只新增、不覆蓋：openfun 的更正公告欄位不全，已歸檔的案件留給 PCC 恢復後更新。
+    有新案但明細全部拿不到時視為備援失敗。
+    """
+    known = await notion.archived_dates_since(
+        start - timedelta(days=FALLBACK_KNOWN_DAYS)
+    )
+    async with PccOpenfunClient() as openfun:
+        listed = await openfun.list_cases(start, end)
+        todo = [c for c in listed if c.pk not in known]
+        corrected = [c for c in listed if c.announce_date > known.get(c.pk, "9999")]
+        if limit > 0:
+            todo = todo[:limit]
+        logger.info("openfun 備援：%s 筆，待補 %s 筆", len(listed), len(todo))
+        result = await openfun.fetch_cases(todo)
+    if todo and not result.records:
+        raise OpenfunError(f"{len(todo)} 筆新案的明細都拿不到")
+
+    notes = [
+        "⚠️ PCC 連不上，改用 openfun 備援資料，可能有缺案",
+        f"原因：{clip(reason, 80)}",
+        "PCC 恢復後會自動補齊近 14 天",
+    ]
+    for title, cases in (
+        ("有新案但拿不到明細，請自行查看", result.unresolved),
+        ("已歸檔案件有更正公告，Notion 尚未更新", corrected),
+    ):
+        if cases:
+            notes.append(f"❗ {title}：")
+            notes.extend(
+                f"・{c.case_no or c.pk}｜{clip(c.assets_name, 22)}\n{c.source_url}"
+                for c in cases[:5]
+            )
+            if len(cases) > 5:
+                notes.append(f"…另有 {len(cases) - 5} 筆，見 Actions log")
+            logger.warning("%s：%s", title, [c.pk for c in cases])
+    return result.records, notes
 
 
 async def run_pcc_archive(args: argparse.Namespace) -> int:
@@ -175,6 +242,7 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
         logger.error("請先設定 NOTION_TOKEN / PCC_NOTION_DATABASE_ID")
         return 2
 
+    latest: date | None = None
     if args.catch_up:
         async with PccNotionArchiveService() as notion:
             latest = await notion.latest_announce_date()
@@ -201,6 +269,9 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
 
     records = []
     pages: list = []
+    notes: list[str] = []
+    bases: list = []
+    fallback_used = False
 
     async with PccHttpClient() as pcc, PccNotionArchiveService() as notion:
         try:
@@ -208,30 +279,50 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 bases = await pcc.search_by_tender_deadline(start, end)
             else:
                 bases = await pcc.search_by_announce_date(start, end)
-        except PccWafBlockedError as exc:
-            logger.error("PCC 遭 WAF 封鎖，本次不再請求：%s", exc)
-            write_digest(
-                f"🚫 PCC 遭 WAF 封鎖（{range_label}），本次未擷取任何案件",
-                digest_path,
-            )
-            return WAF_EXIT_CODE
         except Exception as exc:  # noqa: BLE001
-            logger.exception("PCC 搜尋失敗")
-            write_digest(
-                f"❌ PCC 搜尋失敗（{range_label}），未擷取任何案件\n原因：{exc}",
-                digest_path,
+            if isinstance(exc, PccWafBlockedError):
+                logger.error("PCC 遭 WAF 封鎖，本次不再請求：%s", exc)
+                headline = f"🚫 PCC 遭 WAF 封鎖（{range_label}），本次未擷取任何案件"
+                exit_code = WAF_EXIT_CODE
+            else:
+                logger.exception("PCC 搜尋失敗")
+                headline = f"❌ PCC 搜尋失敗（{range_label}），未擷取任何案件\n原因：{exc}"
+                exit_code = 1
+            fb_start = min(resolve_fallback_start(start, latest), end)
+            # openfun 只能依公告日逐日查，截止投標模式與長區間不適用
+            if use_deadline or (end - fb_start).days > FALLBACK_MAX_DAYS:
+                write_digest(headline, digest_path)
+                return exit_code
+            try:
+                records, notes = await collect_fallback(
+                    notion, fb_start, end, str(exc), limit=args.limit
+                )
+            except Exception as fb_exc:  # noqa: BLE001
+                logger.exception("openfun 備援也失敗")
+                write_digest(f"{headline}\n備援也失敗：{fb_exc}", digest_path)
+                return exit_code
+            fallback_used = True
+            range_label = (
+                end.isoformat()
+                if fb_start == end
+                else f"{fb_start.isoformat()}~{end.isoformat()}"
             )
-            return 1
+            if records:
+                await notion.ensure_schema()
+                pages = await notion.upsert_many(records)
         if args.catch_up and bases:
-            archived = await notion.archived_pks_since(start)
+            archived = await notion.archived_dates_since(start)
             total = len(bases)
             bases = select_unarchived(bases, archived)
             logger.info("補洞：搜尋到 %s 筆，已歸檔 %s 筆，待補 %s 筆", total, total - len(bases), len(bases))
         if args.limit and args.limit > 0:
             bases = bases[: args.limit]
-        logger.info("待擷取案件數：%s", len(bases))
+        if not fallback_used:
+            logger.info("待擷取案件數：%s", len(bases))
 
-        if bases:
+        if fallback_used:
+            pass  # 備援已寫入
+        elif bases:
             await notion.ensure_schema()
             if not args.skip_notion_view:
                 try:
@@ -275,6 +366,7 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
         ok=ok,
         err=err,
         elapsed_s=elapsed,
+        notes=notes,
     )
     if err and pcc.waf_blocked:
         return WAF_EXIT_CODE

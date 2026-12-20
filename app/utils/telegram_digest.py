@@ -197,12 +197,14 @@ def build_pcc_digest(
     elapsed_s: float,
     max_items: int = MAX_ITEMS,
     actions_url: str | None = None,
+    notes: Sequence[str] = (),
 ) -> str:
     success = err == 0
     lines = [
         _job_header(success=success, job_name="PCC 財物變賣歸檔"),
         f"📅 {range_label}・政府財物變賣",
         _metrics_line(ok=ok, err=err, elapsed_s=elapsed_s),
+        *notes,
         "",
     ]
     if not records:
