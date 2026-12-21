@@ -6,7 +6,7 @@ import json
 import logging
 import random
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -70,6 +70,10 @@ class PccWafBlockedError(RuntimeError):
     """PCC 回傳 WAF 封鎖頁；繼續請求只會加深封鎖，應立即停止。"""
 
 
+class PccIncompleteSearchError(RuntimeError):
+    """單日搜尋仍取不齊 PCC 標示的筆數，無法再拆小範圍。"""
+
+
 class PccUnexpectedPageError(RuntimeError):
     """搜尋回應不是可辨識的結果頁（維護、改版、空白頁等），不可當成零筆。"""
 
@@ -109,6 +113,8 @@ class PccHttpClient:
         self._session: Optional[aiohttp.ClientSession] = None
         self._csrf = ""
         self.waf_blocked = False
+        # 最近一次搜尋頁面標示的總筆數（解析不到為 None）
+        self.last_search_total: Optional[int] = None
 
     async def __aenter__(self) -> "PccHttpClient":
         self._session = aiohttp.ClientSession(
@@ -283,6 +289,7 @@ class PccHttpClient:
         self, html: str, label: str, *, status: int = 200
     ) -> list[PccAssetRecord]:
         total = parse_result_total(html)
+        self.last_search_total = total
         records = parse_search_summaries(html)
         if not records and (total or status >= 400 or not is_confirmed_empty(html)):
             raise PccUnexpectedPageError(
@@ -327,13 +334,8 @@ class PccHttpClient:
         rows_per_page: int = 100,
     ) -> list[PccAssetRecord]:
         """依公告日區間搜尋（西元 YYYY/MM/DD）。"""
-        begin = to_western_slash(start)
-        finish = to_western_slash(end)
-        return await self._search(
-            label=f"公告日 {begin}~{finish}",
-            notice_begin=begin,
-            notice_end=finish,
-            rows_per_page=rows_per_page,
+        return await self._search_complete(
+            start, end, by="公告日", rows_per_page=rows_per_page
         )
 
     async def search_by_tender_deadline(
@@ -344,14 +346,46 @@ class PccHttpClient:
         rows_per_page: int = 100,
     ) -> list[PccAssetRecord]:
         """依截止投標區間搜尋（西元 YYYY/MM/DD；供歷史回填）。"""
+        return await self._search_complete(
+            start, end, by="截止投標", rows_per_page=rows_per_page
+        )
+
+    async def _search_complete(
+        self, start: date, end: date, *, by: str, rows_per_page: int
+    ) -> list[PccAssetRecord]:
+        """搜尋並確認筆數齊全；不齊就把日期範圍拆半重查。
+
+        PCC 翻頁排序不穩定，第 2 頁可能重複第 1 頁的案件、把其他案件擠掉
+        （2026-12-21 實測：標示 162 筆，翻兩頁只取得 159 筆）；分頁請求失敗也會少。
+        拆小範圍後每段筆數變少、通常一頁就能取完。
+        """
         begin = to_western_slash(start)
         finish = to_western_slash(end)
-        return await self._search(
-            label=f"截止投標 {begin}~{finish}",
-            dead_begin=begin,
-            dead_end=finish,
-            rows_per_page=rows_per_page,
+        dates = (
+            {"notice_begin": begin, "notice_end": finish}
+            if by == "公告日"
+            else {"dead_begin": begin, "dead_end": finish}
         )
+        label = f"{by} {begin}~{finish}"
+        records = await self._search(label=label, rows_per_page=rows_per_page, **dates)
+        total = self.last_search_total
+        if not total or len(records) >= total:
+            return records
+        if start >= end:
+            raise PccIncompleteSearchError(
+                f"PCC {label} 標示 {total} 筆，只取得 {len(records)} 筆，可能漏案"
+            )
+        logger.warning(
+            "PCC %s 標示 %s 筆只取得 %s 筆，拆成兩段重查", label, total, len(records)
+        )
+        middle = start + (end - start) // 2
+        merged = {r.pk: r for r in records}
+        for part_start, part_end in ((start, middle), (middle + timedelta(days=1), end)):
+            for rec in await self._search_complete(
+                part_start, part_end, by=by, rows_per_page=rows_per_page
+            ):
+                merged.setdefault(rec.pk, rec)
+        return list(merged.values())
 
     async def _load_detail_html(
         self, base: PccAssetRecord
