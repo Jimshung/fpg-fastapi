@@ -20,6 +20,7 @@ import aiohttp
 
 from app.models.pcc_asset_record import PccAssetRecord
 from app.services.pcc_parser import BASE, roc_to_iso
+from app.utils.public_log import Public
 
 logger = logging.getLogger(__name__)
 
@@ -201,7 +202,7 @@ class PccOpenfunClient:
             if attempt >= attempts:
                 raise error
             logger.warning(
-                "%s (%d/%d)，%.0f 秒後重試", error, attempt, attempts, wait
+                "%s (%d/%d)，%.0f 秒後重試", Public(error), attempt, attempts, wait
             )
             await asyncio.sleep(wait)
         raise AssertionError("unreachable")

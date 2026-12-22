@@ -32,6 +32,7 @@ from app.services.fpg_urls import (
     fpg_base_url,
     fpg_url,
 )
+from app.utils.public_log import Public
 
 logger = logging.getLogger(__name__)
 
@@ -188,14 +189,14 @@ class FpgSession:
             logger.warning(
                 "登入未成功 attempt=%s 判讀=%s %s",
                 attempt,
-                outcome.value,
-                describe_login_response(
+                Public(outcome.value),
+                Public(describe_login_response(
                     status=status,
                     elapsed_s=elapsed,
                     html=html,
                     login_page=login_page,
                     secrets=(settings.FPG_USERNAME, settings.FPG_PASSWORD),
-                ),
+                )),
             )
             if outcome is LoginOutcome.CREDENTIALS:
                 # 帳密錯誤不重試，避免帳號被鎖

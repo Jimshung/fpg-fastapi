@@ -19,6 +19,7 @@ from app.core.config import settings
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.taiwan_case_filter import filter_taiwan_cases
+from app.utils.public_log import setup_logging
 from app.utils.telegram_digest import (
     DEFAULT_DIGEST_PATH,
     build_fpg_digest,
@@ -26,10 +27,7 @@ from app.utils.telegram_digest import (
     write_digest,
 )
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
-)
+setup_logging()
 logger = logging.getLogger(__name__)
 
 

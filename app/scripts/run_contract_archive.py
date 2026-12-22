@@ -20,6 +20,7 @@ from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_contract_record import (
     NO_PRICE, ensure_page, needs_contract, needs_price, needs_terms, sync_contract, sync_extras, sync_terms,
 )
+from app.utils.public_log import setup_logging
 
 logger = logging.getLogger(__name__)
 ROW_ATTEMPTS = 3
@@ -154,7 +155,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    setup_logging("%(asctime)s - %(levelname)s - %(message)s")
     raise SystemExit(asyncio.run(run(_parse_args())))
 
 
