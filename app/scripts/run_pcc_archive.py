@@ -43,6 +43,12 @@ from app.utils.telegram_digest import (
 setup_logging()
 logger = logging.getLogger(__name__)
 
+# PCC 擋程式時，真人瀏覽器（Chrome）仍查得到；Telegram 失敗訊息帶這行，提醒補件做法
+CHROME_BACKUP_HINT = (
+    "👉 補件：在 Claude 桌面版執行排程「PCC 與 openfun 漏案比對＋補 Notion」"
+    "（Chrome 要開著且已連上擴充功能）"
+)
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="PCC 財物變賣 → Notion 歸檔")
@@ -209,6 +215,7 @@ async def collect_fallback(
         "⚠️ PCC 連不上，改用 openfun 備援資料，可能有缺案",
         f"原因：{clip(reason, 80)}",
         "PCC 恢復後會自動補齊近 14 天",
+        CHROME_BACKUP_HINT,
     ]
     for title, cases in (
         ("有新案但拿不到明細，請自行查看", result.unresolved),
@@ -287,6 +294,7 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 logger.exception("PCC 搜尋失敗")
                 headline = f"❌ PCC 搜尋失敗（{range_label}），未擷取任何案件\n原因：{exc}"
                 exit_code = 1
+            headline = f"{headline}\n{CHROME_BACKUP_HINT}"
             fb_start = min(resolve_fallback_start(start, latest), end)
             # openfun 只能依公告日逐日查，截止投標模式與長區間不適用
             if use_deadline or (end - fb_start).days > FALLBACK_MAX_DAYS:

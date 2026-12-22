@@ -253,16 +253,59 @@ jobs:
             台塑網歷史資料只留六個月，連續失敗太久會漏掉資料
             Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
+  # 手動／外部觸發前先看一眼：PCC 歸檔剛失敗不到 30 分鐘就不再探測，
+  # 連續重跑只會讓同一個出口 IP 短時間內多打 PCC 幾輪。
+  # 自動重跑（attempt > 1）、排程、job=fpg 不受影響；查詢失敗時照常執行（不擋）。
+  pcc-cooldown:
+    name: PCC 冷卻檢查
+    if: >
+      github.event_name == 'workflow_dispatch' && inputs.job != 'fpg' &&
+      (inputs.attempt || '1') == '1'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: 最近是否剛失敗
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COOLDOWN_MINUTES: "30"
+        run: |
+          set +e
+          NOW=$(date +%s)
+          RUNS=$(gh api "repos/${{ github.repository }}/actions/workflows/automation.yml/runs?per_page=20&status=completed" \
+            --jq '.workflow_runs[] | select(.id != ${{ github.run_id }}) | "\(.id) \(.updated_at)"') || {
+            echo "查詢最近的執行失敗，略過冷卻檢查"; echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0; }
+          while read -r ID UPDATED; do
+            [ -z "$ID" ] && continue
+            AGE=$(( (NOW - $(date -d "$UPDATED" +%s)) / 60 ))
+            [ "$AGE" -ge "$COOLDOWN_MINUTES" ] && continue
+            FAILED=$(gh api "repos/${{ github.repository }}/actions/runs/${ID}/jobs" \
+              --jq '[.jobs[] | select(.name == "PCC 財物變賣歸檔" and .conclusion == "failure")] | length') || continue
+            if [ "$FAILED" -gt 0 ]; then
+              MSG="PCC 歸檔 ${AGE} 分鐘前才失敗（run ${ID}），冷卻 ${COOLDOWN_MINUTES} 分鐘內不再探測；請等下一個排程時段"
+              echo "$MSG"
+              echo "⏳ $MSG" >> "$GITHUB_STEP_SUMMARY"
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$RUNS"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+
   run-pcc-archive:
     name: PCC 財物變賣歸檔  # watchdog.yml 依此名稱檢查，改名要一起改
     # 排程：08:17、09–12 每小時、16:17 各探測一次；手動／外部觸發：job 不是 fpg 就跑
     # PCC 封鎖是間歇的：每次只探測一次、被擋就結束，放行時用 --catch-up 補齊缺口
+    needs: pcc-cooldown
     if: >
+      !cancelled() && needs.pcc-cooldown.outputs.skip != 'true' && (
       (github.event_name == 'schedule' &&
         (github.event.schedule == '17 0 * * 1-5' ||
          github.event.schedule == '17 1-4 * * 1-5' ||
          github.event.schedule == '17 8 * * 1-5')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.job != 'fpg')
+      (github.event_name == 'workflow_dispatch' && inputs.job != 'fpg'))
     runs-on: ubuntu-latest
     # 同一時間只跑一個 PCC 歸檔；排隊中的被新的取代無妨（--catch-up 會補齊）
     concurrency:
