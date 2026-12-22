@@ -32,6 +32,7 @@ from app.services.pcc_http_client import (
 )
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
 from app.services.pcc_openfun_client import OpenfunError, PccOpenfunClient
+from app.utils.public_log import Public, setup_logging
 from app.utils.telegram_digest import (
     DEFAULT_DIGEST_PATH,
     build_pcc_digest,
@@ -39,10 +40,7 @@ from app.utils.telegram_digest import (
     write_digest,
 )
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
-)
+setup_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -223,7 +221,8 @@ async def collect_fallback(
                 for c in cases[:5]
             )
             if len(cases) > 5:
-                notes.append(f"…另有 {len(cases) - 5} 筆，見 Actions log")
+                rest = "、".join(c.case_no or c.pk for c in cases[5:])
+                notes.append(clip(f"…另有 {len(cases) - 5} 筆：{rest}", 300))
             logger.warning("%s：%s", title, [c.pk for c in cases])
     return result.records, notes
 
@@ -281,7 +280,7 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 bases = await pcc.search_by_announce_date(start, end)
         except Exception as exc:  # noqa: BLE001
             if isinstance(exc, PccWafBlockedError):
-                logger.error("PCC 遭 WAF 封鎖，本次不再請求：%s", exc)
+                logger.error("PCC 遭 WAF 封鎖，本次不再請求：%s", Public(exc))
                 headline = f"🚫 PCC 遭 WAF 封鎖（{range_label}），本次未擷取任何案件"
                 exit_code = WAF_EXIT_CODE
             else:

@@ -35,11 +35,9 @@ from app.services.mail_digest import (
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.pcc_mail_digest import pcc_subject, render_pcc, sort_pcc_cases
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
+from app.utils.public_log import setup_logging
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(name)s - %(message)s",
-)
+setup_logging()
 logger = logging.getLogger(__name__)
 
 TAIPEI = timezone(timedelta(hours=8))

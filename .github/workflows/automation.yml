@@ -1,5 +1,8 @@
 name: FPG / PCC 歸檔 (HTTP → Notion)
 
+# repo 是公開的，執行紀錄與 artifact 任何人都能看：log 由 app/utils/public_log.py 遮蔽案件資料，
+# 不可上傳 log 或 telegram_digest.txt，也不可在步驟裡 cat 出來。
+
 on:
   # 備援排程：GitHub schedule 常延遲數小時，改避開整點；
   # 主要觸發改由外部排程器（cron-job.org）呼叫 workflow_dispatch。
@@ -75,7 +78,6 @@ jobs:
       - name: Run archive (today, Taiwan only)
         id: archive
         run: |
-          set -o pipefail
           START_TIME=$(date +%s)
           DIGEST_FILE=telegram_digest.txt
           mkdir -p app/utils/screenshots/archive_downloads
@@ -89,8 +91,8 @@ jobs:
             echo "===== FPG archive attempt ${ATTEMPT}/3 ====="
             # 預設略過桌面 view 調整，避免 Views API 偶發失敗中斷歸檔
             set +e
-            python -m app.scripts.run_archive --skip-notion-view --digest-file "$DIGEST_FILE" ${DATE_ARG} 2>&1 | tee -a archive.log
-            EXIT_CODE=${PIPESTATUS[0]}
+            python -m app.scripts.run_archive --skip-notion-view --digest-file "$DIGEST_FILE" ${DATE_ARG}
+            EXIT_CODE=$?
             set -e
             if [ "$EXIT_CODE" -eq 0 ]; then
               break
@@ -183,11 +185,10 @@ jobs:
         continue-on-error: true
         timeout-minutes: 8
         run: |
-          set -o pipefail  # 否則 tee 會蓋掉 python 的失敗碼，失敗通知不會發
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei
           pip install -r requirements-bid.txt
-          python -m app.scripts.run_bid_history --login-retries 3 2>&1 | tee bid_history.log
+          python -m app.scripts.run_bid_history --login-retries 3
 
       - name: 投標紀錄失敗通知
         if: steps.bid.outcome == 'failure'
@@ -212,9 +213,8 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: |
-          set -o pipefail
           command -v pdftotext >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
-          python -m app.scripts.run_contract_archive --login-retries 3 2>&1 | tee contract_archive.log
+          python -m app.scripts.run_contract_archive --login-retries 3
 
       - name: 合約書存檔失敗通知
         if: steps.contract.outcome == 'failure'
@@ -238,8 +238,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 15
         run: |
-          set -o pipefail
-          python -m app.scripts.run_history_ledger --login-retries 3 2>&1 | tee history_ledger.log
+          python -m app.scripts.run_history_ledger --login-retries 3
 
       - name: 歷史報價累積失敗通知
         if: steps.ledger.outcome == 'failure'
@@ -253,19 +252,6 @@ jobs:
             ⚠️ FPG 歷史報價累積失敗（歸檔本身已完成，不受影響）
             台塑網歷史資料只留六個月，連續失敗太久會漏掉資料
             Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-      - name: Upload logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: archive-logs
-          path: |
-            archive.log
-            bid_history.log
-            contract_archive.log
-            history_ledger.log
-            telegram_digest.txt
-          retention-days: 5
 
   run-pcc-archive:
     name: PCC 財物變賣歸檔  # watchdog.yml 依此名稱檢查，改名要一起改
@@ -372,14 +358,13 @@ jobs:
       - name: Run PCC archive (announce date)
         id: pcc
         run: |
-          set -o pipefail
           START_TIME=$(date +%s)
           DIGEST_FILE=telegram_digest.txt
 
-          # 預設 bash -e + pipefail 會在腳本失敗時直接中斷，後面讀不到結束碼
+          # 預設 bash -e 會在腳本失敗時直接中斷，後面讀不到結束碼
           set +e
-          python -m app.scripts.run_pcc_archive --catch-up --skip-notion-view --digest-file "$DIGEST_FILE" 2>&1 | tee pcc_archive.log
-          EXIT_CODE=${PIPESTATUS[0]}
+          python -m app.scripts.run_pcc_archive --catch-up --skip-notion-view --digest-file "$DIGEST_FILE"
+          EXIT_CODE=$?
           set -e
 
           END_TIME=$(date +%s)
@@ -447,16 +432,6 @@ jobs:
             ⚠️ PCC 公告信寄送步驟失敗（歸檔本身已完成，不受影響）
             未標記的案件下次執行會再試
             Actions: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-      - name: Upload PCC logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: pcc-archive-logs
-          path: |
-            pcc_archive.log
-            telegram_digest.txt
-          retention-days: 5
 
   # 非 WAF 的失敗（網路抖動、Notion 錯誤等）時另開一次「只跑 PCC」的新 run。
   # WAF 封鎖（waf_blocked）不重跑：實測封鎖與 IP 無關，換機器沒用，等下一個排程時段。

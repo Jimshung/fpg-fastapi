@@ -1,4 +1,4 @@
-"""Telegram 當日公告速覽（純文字；完整 log 仍在 Actions）。
+"""Telegram 當日公告速覽（純文字；Actions 的 log 是公開的，案件資料會被遮蔽）。
 
 故意不用 HTML／Markdown parse_mode，避免品名含 < > 時 Telegram 拒收。
 """
@@ -114,7 +114,8 @@ def _append_excluded(
     for case_id, phone in items[:max_items]:
         lines.append(f"・{case_id}  {phone}")
     if len(items) > max_items:
-        lines.append(f"…另有 {len(items) - max_items} 筆見 Actions log")
+        rest = "、".join(case_id for case_id, _ in items[max_items:])
+        lines.append(clip(f"…另有 {len(items) - max_items} 筆：{rest}", 600))
 
 
 def build_fpg_digest(
@@ -179,7 +180,7 @@ def build_fpg_digest(
 
         remaining = len(visible_pairs) - len(shown)
         if remaining > 0:
-            lines.append(f"…其餘 {remaining} 筆見 Notion／Actions log")
+            lines.append(f"…其餘 {remaining} 筆見 Notion")
 
     _append_excluded(lines, excluded, max_items)
 
@@ -225,7 +226,7 @@ def build_pcc_digest(
 
         remaining = len(records) - len(shown)
         if remaining > 0:
-            lines.append(f"…其餘 {remaining} 筆見 Notion／Actions log")
+            lines.append(f"…其餘 {remaining} 筆見 Notion")
 
     if not success:
         _append_actions_link(lines, actions_url)

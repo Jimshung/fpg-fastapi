@@ -29,6 +29,7 @@ from app.services.notion_ledger import (
     save_text,
 )
 from app.services.site_data import merge_missed
+from app.utils.public_log import setup_logging
 
 logger = logging.getLogger(__name__)
 _TAIPEI = timezone(timedelta(hours=8))
@@ -137,7 +138,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    setup_logging("%(asctime)s - %(levelname)s - %(message)s")
     raise SystemExit(asyncio.run(run(_parse_args())))
 
 

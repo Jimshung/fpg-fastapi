@@ -23,6 +23,7 @@ from app.services.pcc_parser import (
     parse_result_total,
     parse_search_summaries,
 )
+from app.utils.public_log import Public
 
 logger = logging.getLogger(__name__)
 
@@ -162,11 +163,11 @@ class PccHttpClient:
                 return self._csrf
             if is_waf_blocked(html):
                 self.waf_blocked = True
-                logger.error("PCC 取 _csrf 遭 WAF 封鎖，停止重試：%s", summary)
+                logger.error("PCC 取 _csrf 遭 WAF 封鎖，停止重試：%s", Public(summary))
                 raise PccWafBlockedError(f"PCC 遭 WAF 封鎖（{summary}）")
             last_error = f"PCC 找不到 _csrf（{summary}）"
             logger.warning(
-                "PCC 取 _csrf 失敗 (%d/%d)：%s", attempt, attempts, summary
+                "PCC 取 _csrf 失敗 (%d/%d)：%s", attempt, attempts, Public(summary)
             )
             if attempt < attempts:
                 await asyncio.sleep(delays[attempt - 1])
@@ -300,7 +301,7 @@ class PccHttpClient:
         seen = {r.pk for r in records}
         logger.info(
             "PCC %s：共 %s 筆，本頁 %s 筆",
-            label,
+            Public(label),
             total,
             len(records),
         )
@@ -376,7 +377,7 @@ class PccHttpClient:
                 f"PCC {label} 標示 {total} 筆，只取得 {len(records)} 筆，可能漏案"
             )
         logger.warning(
-            "PCC %s 標示 %s 筆只取得 %s 筆，拆成兩段重查", label, total, len(records)
+            "PCC %s 標示 %s 筆只取得 %s 筆，拆成兩段重查", Public(label), total, len(records)
         )
         middle = start + (end - start) // 2
         merged = {r.pk: r for r in records}

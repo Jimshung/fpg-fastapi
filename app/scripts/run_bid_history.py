@@ -18,6 +18,7 @@ from app.services.fpg_http_client import FpgHttpClient
 from app.services.fpg_urls import fpg_base_url
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_bid_record import needs_record, sync_bid_record
+from app.utils.public_log import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +109,7 @@ async def run(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+    setup_logging("%(asctime)s - %(levelname)s - %(message)s")
     raise SystemExit(asyncio.run(run(_parse_args())))
 
 
