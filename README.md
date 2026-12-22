@@ -179,7 +179,7 @@ tests/
 - 08 點失敗就等下一整點再跑；不另外查 Actions API。Notion upsert 可重入
 - Job 內台塑失敗仍會冷卻再試最多 3 輪
 - 各 job 歸檔後發 **Telegram 當日速覽**（純文字短清單；repo 公開，Actions log 會遮蔽案號等案件資料，也不上傳 log 檔；要看完整 log 請在本機執行；通知失敗不影響歸檔成敗）
-- PCC 速覽把追蹤品項（variable `BID_CATEGORIES` 的關鍵字）排最前面並標 ⭐；筆數以訊息字數上限為準
+- PCC 速覽把追蹤品項（variable `BID_CATEGORIES` 的關鍵字，加上 `PCC_KEYWORDS` 裡以逗號或頓號分隔的詞）排最前面並標 ⭐；筆數以訊息字數上限為準
 - Telegram action 鎖 **v1.1.1**（commit sha），以 `message_file` 發送
 - PCC job 使用 `--skip-notion-view`（避免每次改 view）；本機完整跑可省略該旗標以調整桌面／月 view
 - Secrets 需含 `PCC_NOTION_DATABASE_ID`、`LOGIN_URL`、`FPG_USERNAME`、`FPG_PASSWORD`（勿再依賴 `BASE_URL`／系統 `USERNAME`）

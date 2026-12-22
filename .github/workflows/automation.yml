@@ -402,6 +402,7 @@ jobs:
         id: pcc
         env:
           BID_CATEGORIES: ${{ vars.BID_CATEGORIES }}  # Telegram 速覽的 ⭐ 追蹤品項
+          PCC_KEYWORDS: ${{ vars.PCC_KEYWORDS }}  # PCC 另外追加的詞
         run: |
           START_TIME=$(date +%s)
           DIGEST_FILE=telegram_digest.txt

@@ -26,7 +26,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.core.config import settings
-from app.services.bid_pending import keywords_for
+from app.services.bid_pending import pcc_keywords
 from app.services.pcc_http_client import (
     DEFAULT_DEADLINE_END,
     PccHttpClient,
@@ -177,7 +177,9 @@ def _emit_digest(
         err=err,
         elapsed_s=elapsed_s,
         notes=notes or (),
-        keywords=keywords_for(os.environ.get("BID_CATEGORIES", "")),
+        keywords=pcc_keywords(
+            os.environ.get("BID_CATEGORIES", ""), os.environ.get("PCC_KEYWORDS", "")
+        ),
     )
     write_digest(text, path)
     logger.info("已寫入 Telegram digest → %s（%s 字）", path, len(text))

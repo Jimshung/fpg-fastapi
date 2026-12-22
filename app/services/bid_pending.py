@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta
 
 from app.services.bid_calendar import CHANNELS, build_event, diff_events
@@ -22,6 +23,11 @@ SUMMARY_LIMIT = 8
 
 def keywords_for(letters: str) -> tuple[str, ...]:
     return tuple(w for c in letters.upper() if c in CATEGORIES for w in CATEGORIES[c][1])
+
+
+def pcc_keywords(letters: str, extra: str) -> tuple[str, ...]:
+    """PCC 速覽用：追蹤類別的詞，再加 PCC 專用詞（逗號、頓號或空白分隔）。"""
+    return keywords_for(letters) + tuple(w for w in re.split(r"[,，、\s]+", extra) if w)
 
 
 def selected(info: dict | None, keywords: tuple[str, ...]) -> bool:

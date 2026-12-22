@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.models.pcc_asset_record import PccAssetRecord
+from app.services.bid_pending import keywords_for, pcc_keywords
 from app.utils.telegram_digest import DIGEST_CHAR_LIMIT, build_pcc_digest
 
 
@@ -37,3 +38,8 @@ def test_lists_more_than_ten_and_counts_the_rest() -> None:
     assert len(text) <= DIGEST_CHAR_LIMIT
     assert f"…其餘 {60 - shown} 筆" in text
     assert "⭐" not in text
+
+
+def test_pcc_keywords_add_to_categories() -> None:
+    assert pcc_keywords("E", " 空調、銅,鋁 ，白鐵 ") == keywords_for("E") + ("空調", "銅", "鋁", "白鐵")
+    assert pcc_keywords("E", "") == keywords_for("E")
