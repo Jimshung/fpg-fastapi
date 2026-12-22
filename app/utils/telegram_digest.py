@@ -14,6 +14,8 @@ from app.models.pcc_asset_record import PccAssetRecord
 # 低於 Telegram 4096，預留 CI 結尾連結
 DIGEST_CHAR_LIMIT = 3500
 MAX_ITEMS = 10
+# PCC 速覽不限筆數，但要留位置給「其餘 N 筆」與 Actions 連結
+PCC_TAIL_RESERVE = 200
 DEFAULT_DIGEST_PATH = Path("telegram_digest.txt")
 
 
@@ -196,9 +198,9 @@ def build_pcc_digest(
     ok: int,
     err: int,
     elapsed_s: float,
-    max_items: int = MAX_ITEMS,
     actions_url: str | None = None,
     notes: Sequence[str] = (),
+    keywords: Sequence[str] = (),
 ) -> str:
     success = err == 0
     lines = [
@@ -211,20 +213,32 @@ def build_pcc_digest(
     if not records:
         lines.append("今日無新案")
     else:
-        shown = list(records)[:max_items]
-        for i, record in enumerate(shown, 1):
+        def tracked(record: PccAssetRecord) -> bool:
+            name = record.assets_name.lower()
+            return any(word.lower() in name for word in keywords)
+
+        # 追蹤品項排最前面（其餘維持原順序）；放得下幾筆就列幾筆
+        ordered = sorted(records, key=lambda r: not tracked(r))
+        budget = DIGEST_CHAR_LIMIT - PCC_TAIL_RESERVE
+        shown = 0
+        for i, record in enumerate(ordered, 1):
+            star = "⭐ " if tracked(record) else ""
             org = clip(record.org_name, 12)
             assets = clip(record.assets_name, 22)
             mark = "" if record.status != "error" else " ⚠"
-            lines.append(
-                f"{i}. {record.case_no or record.pk}｜{org}｜{assets}｜"
+            block = [
+                f"{i}. {star}{record.case_no or record.pk}｜{org}｜{assets}｜"
                 f"截止 {short_date(record.tender_deadline)}{mark}"
-            )
+            ]
             if record.source_url:
-                lines.append(f"採購網: {record.source_url}")
-            lines.append("")
+                block.append(f"採購網: {record.source_url}")
+            block.append("")
+            if len("\n".join(lines + block)) > budget:
+                break
+            lines.extend(block)
+            shown = i
 
-        remaining = len(records) - len(shown)
+        remaining = len(records) - shown
         if remaining > 0:
             lines.append(f"…其餘 {remaining} 筆見 Notion")
 

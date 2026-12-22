@@ -20,11 +20,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import os
 import sys
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from app.core.config import settings
+from app.services.bid_pending import keywords_for
 from app.services.pcc_http_client import (
     DEFAULT_DEADLINE_END,
     PccHttpClient,
@@ -175,6 +177,7 @@ def _emit_digest(
         err=err,
         elapsed_s=elapsed_s,
         notes=notes or (),
+        keywords=keywords_for(os.environ.get("BID_CATEGORIES", "")),
     )
     write_digest(text, path)
     logger.info("已寫入 Telegram digest → %s（%s 字）", path, len(text))
