@@ -414,6 +414,8 @@ jobs:
 
       - name: Run PCC archive (announce date)
         id: pcc
+        env:
+          BID_CATEGORIES: ${{ vars.BID_CATEGORIES }}  # Telegram 速覽的 ⭐ 追蹤品項
         run: |
           set -o pipefail
           START_TIME=$(date +%s)
