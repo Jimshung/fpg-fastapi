@@ -183,6 +183,7 @@ def test_fallback_adds_new_only_and_is_labelled(monkeypatch, tmp_path, error):
     assert calls["upserted"] == ["new"] and calls["fetched"] == []
     text = (tmp_path / "d.txt").read_text()
     assert "openfun 備援" in text and "可能有缺案" in text
+    assert runmod.CHROME_BACKUP_HINT in text
     assert "Cnodetail" in text and "Cold" in text  # 缺明細、已歸檔但有更正
 
 
@@ -195,6 +196,7 @@ def test_fallback_failure_keeps_original_exit_code(monkeypatch, tmp_path):
     assert asyncio.run(runmod.run_pcc_archive(args)) == runmod.WAF_EXIT_CODE
     text = (tmp_path / "d.txt").read_text()
     assert "WAF" in text and "備援也失敗" in text and calls["upserted"] == []
+    assert runmod.CHROME_BACKUP_HINT in text
 
 
 def test_fallback_with_no_usable_detail_counts_as_failure(monkeypatch, tmp_path):
