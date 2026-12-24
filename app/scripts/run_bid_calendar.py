@@ -19,10 +19,13 @@ from app.services.bid_record_sync import record_quoted
 from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
 from app.services.bid_pending import keywords_for, morning_summary, pending_events, plan_pending
 from app.services.bid_watch import watch_start
+from app.services import notion_mail_source as source
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.google_calendar import GoogleCalendar
 from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_pending import load_case_infos
+from app.services.pcc_calendar import is_pcc, pcc_event, plan_pcc, wanted_filter
+from app.services.pcc_notion_archive_service import PccNotionArchiveService
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +81,25 @@ async def sync_pending(key: str, calendar_id: str, overview: dict, now: datetime
         await send_telegram(text)
 
 
+async def sync_pcc(key: str, calendar_id: str, now: datetime, dry_run: bool) -> None:
+    """政府財物變賣在 Notion 勾「想投」的案件 → 投標日曆。"""
+    async with PccNotionArchiveService() as notion:
+        if not dry_run:
+            await notion.ensure_schema()  # 第一次會多「想投」勾選欄
+        pages = await source.query_pages(notion, wanted_filter((now - timedelta(days=1)).date().isoformat()))
+    current = [pcc_event(page) for page in pages]
+    async with GoogleCalendar(key, calendar_id) as calendar:
+        existing = [e for e in await calendar.list_events(now - timedelta(days=1)) if is_pcc(e)]
+        changes, drop = plan_pcc(existing, current, now)
+        logger.info("政府標案日曆：想投 %s 筆、移除 %s 筆、變動 %s",
+                    len(current), len(drop), dict(Counter(c.kind for c in changes)))
+        if dry_run:
+            return
+        await apply(calendar, changes)
+        for event_id in drop:
+            await calendar.delete(event_id)
+
+
 async def record_bids(fpg, overview: dict) -> None:
     """已報價的截圖與報價資料寫進 Notion。失敗只記錄，不影響日曆同步。"""
     try:
@@ -106,7 +128,8 @@ async def run(args: argparse.Namespace) -> int:
         report_output("watch_start", start)
     complete = lists_complete(overview)
     async with GoogleCalendar(key, calendar_id) as calendar:
-        existing = await calendar.list_events(now - timedelta(days=1))
+        # 政府標案的事件另外處理，混進來會被當成「從清單消失」
+        existing = [e for e in await calendar.list_events(now - timedelta(days=1)) if not is_pcc(e)]
         changes = diff_events(existing, quoted_events(overview), now, complete)
         logger.info("日曆現有 %s 筆、變動 %s", len(existing), dict(Counter(c.kind for c in changes)))
         if not args.dry_run:
@@ -115,6 +138,8 @@ async def run(args: argparse.Namespace) -> int:
     pending_id = os.environ.get("GOOGLE_PENDING_CALENDAR_ID", "")
     if pending_id:
         await sync_pending(key, pending_id, overview, now, args.dry_run)
+    if settings.PCC_NOTION_DATABASE_ID:
+        await sync_pcc(key, calendar_id, now, args.dry_run)
     if not complete:
         logger.error("清單筆數和首頁數字對不起來，這次沒有檢查案件是否消失")
         return 1

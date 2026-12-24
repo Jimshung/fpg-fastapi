@@ -409,19 +409,22 @@ function duePill(c){
   else{p.textContent=n===0?"今天截止":`剩 ${n} 天`;if(n<=3)p.classList.add("soon")}
   return p;
 }
+// 搜尋：空白分開的每個詞都要出現（不限順序），臺／台視為同一個字
+const norm=s=>s.toLowerCase().replaceAll("臺","台");
+const matcher=q=>{const words=norm(q).split(/\s+/).filter(Boolean);return text=>{const t=norm(text);return words.every(w=>t.includes(w))}};
 const searchText=c=>[c.id,c.org,c.name,c.group,c.type,c.place,c.pickup,c.contact,c.quality,c.notes,c.qual,c.openPlace,
-  ...(c.items||[]).map(i=>i[0]),...(c.att||[]).map(f=>f.name)].filter(Boolean).join(" ").toLowerCase();
+  ...(c.items||[]).map(i=>i[0]),...(c.att||[]).map(f=>f.name)].filter(Boolean).join(" ");
 const isPast=c=>left(c.due)!==null&&left(c.due)<0;
 const visibleAll=()=>{const u=st.unread;st.unread=false;try{return visible()}finally{st.unread=u}};
 function visible(){
-  const q=st.q.trim().toLowerCase();
+  const q=st.q.trim(),match=matcher(q);
   // 有輸入關鍵字就是全部搜尋：不分公告日，台塑與政府變賣一起找
   return CASES.filter(c=>(q||c.src===st.src)
     &&(st.fav?fav.has(key(c)):q||st.range?true:st.dueMode?isDueOn(c,st.dueDay):c.ann===st.day)
     &&(!st.area||c.group===st.area)
     &&(!st.unread||!read.has(key(c)))
     &&(!st.range||(left(c.due)!==null&&left(c.due)>=0&&left(c.due)<=st.range))
-    &&(!q||searchText(c).includes(q)))
+    &&(!q||match(searchText(c))))
     .sort((a,b)=>{
       // 全部搜尋：未截止的在前（快截止的先），已截止的排後面（最近截止的先）
       const ea=q&&isPast(a),eb=q&&isPast(b);
@@ -897,13 +900,13 @@ const inQuick=(r,k)=>k==="skip"?stSkip.has(mkey(r)):!stSkip.has(mkey(r))
   &&(!k||(k==="mine"?!!priceHint(r.c):k==="act"?!!r.active:stWant.has(mkey(r))));
 // 套用管理／狀態／期限／供應商／搜尋，不含快速篩選（快速篩選的案數要從這裡算）
 function stBase(){
-  const q=ss.q.trim().toLowerCase();
+  const q=ss.q.trim(),match=matcher(q);
   return OV.flatMap(([k,label])=>ovRows(k).map(r=>({...r,ch:k,chLabel:label,c:byId.get(up(r.id))})))
     .filter(r=>(!ss.ch||r.ch===ss.ch)
       &&(ss.st==="all"||(ss.st==="todo"?todo(r):!todo(r)))
       &&(ss.when==="all"||(ss.when==="open"?!expired(r):expired(r)))
       &&(!ss.sup||r.sup===ss.sup)
-      &&(!q||[r.id,r.place,r.sup,r.c?r.c.org:"",...(r.c&&r.c.items||[]).map(i=>i[0])].join(" ").toLowerCase().includes(q)))
+      &&(!q||match([r.id,r.place,r.sup,r.c?r.c.org:"",...(r.c&&r.c.items||[]).map(i=>i[0])].join(" "))))
     .sort((a,b)=>(a.due||"9999").localeCompare(b.due||"9999")||(a.due_time||"").localeCompare(b.due_time||"")||a.id.localeCompare(b.id));
 }
 // 依截止日分段
@@ -998,9 +1001,9 @@ function histCard(q){
   wrap.append(open);return wrap;
 }
 function histRows(){
-  const q=hs.q.trim().toLowerCase();
+  const q=hs.q.trim(),match=matcher(q);
   return HQ.filter(r=>(!hs.out||outcome(r)===hs.out)&&(!hs.month||r.due.slice(0,7)===hs.month)
-    &&(!q||[r.id,r.place,...(r.quote?r.quote.items.map(i=>i.desc+" "+i.material):[])].join(" ").toLowerCase().includes(q)))
+    &&(!q||match([r.id,r.place,...(r.quote?r.quote.items.map(i=>i.desc+" "+i.material):[])].join(" "))))
     .sort((a,b)=>b.due.localeCompare(a.due)||a.id.localeCompare(b.id));
 }
 function renderHist(){
@@ -1180,9 +1183,9 @@ function ctCard(c){
   box.append(btns);return box;
 }
 function ctRows(){
-  const q=cs.q.trim().toLowerCase();
+  const q=cs.q.trim(),match=matcher(q);
   const rows=CT.filter(c=>(cs.view==="all"||(cs.view==="done")===cdone.has(c.id))
-    &&(!q||[c.id,c.case,c.name,c.org,c.place,c.bank,c.acct].join(" ").toLowerCase().includes(q)));
+    &&(!q||match([c.id,c.case,c.name,c.org,c.place,c.bank,c.acct].join(" "))));
   return rows.sort((a,b)=>cs.view==="done"?(b.end||"").localeCompare(a.end||""):(a.end||"9999").localeCompare(b.end||"9999")||a.id.localeCompare(b.id));
 }
 function renderContracts(){

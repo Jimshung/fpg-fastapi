@@ -33,6 +33,7 @@ NOTION_DELETE_PAUSE = 0.2
 
 PRIORITY_COLUMNS = [
     "標案案號",
+    "想投",
     "機關名稱",
     "財物名稱",
     "公告日期",
@@ -282,6 +283,8 @@ class PccNotionArchiveService:
             "最後確認": {"date": {}},
             "寄信時間": {"date": {}},
             "來源 URL": {"url": {}},
+            # 投標日曆用：手動勾選，勾了就排進日曆
+            "想投": {"checkbox": {}},
         }
         for name, schema in desired.items():
             if name not in existing:

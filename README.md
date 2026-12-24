@@ -84,6 +84,7 @@ python -m app.scripts.run_history_ledger --dry-run
 python -m app.scripts.run_bid_calendar --dry-run
 # 待投提醒：secret GOOGLE_PENDING_CALENDAR_ID（「台塑待投」日曆）、variable BID_CATEGORIES（類別代號）；
 # Notion 案件頁勾「想投」加入、「不投」排除
+# 政府財物變賣勾「想投」：截止投標排進投標日曆（含開標時間、地點）；需要 secret PCC_NOTION_DATABASE_ID
 python -m app.scripts.demo_bid_calendar                              # 假資料示範，不連網
 
 # 台塑公告信：寄出 Notion 裡還沒寄過的案件（附件解壓後夾帶）
