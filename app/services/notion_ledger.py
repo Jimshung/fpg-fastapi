@@ -31,11 +31,53 @@ def ledger_entry(q: dict, win: dict | None = None) -> dict:
     return entry
 
 
+_ITEM_KEYS = ("material", "desc", "price", "unit", "buy_qty", "amount")
+
+
+def _number(value) -> float | str:
+    """"50,000" 和 50000 視為相同；轉不成數字就原樣比。"""
+    try:
+        return float(str(value).replace(",", ""))
+    except ValueError:
+        return str(value or "")
+
+
+def _priced(quote: dict) -> tuple:
+    """判斷有沒有改價只看幣別、品項、單價、數量；有效期限和備註改了不算。"""
+    return (quote.get("currency"), tuple(
+        (i.get("desc") or i.get("material"), _number(i.get("price")), _number(i.get("buy_qty")))
+        for i in quote.get("items") or []
+    ))
+
+
+def carry_history(entry: dict, old: dict) -> dict:
+    """把已存的舊價接到新內容上：改過價就記進 "past"；這次沒抓到報價單就沿用舊的。"""
+    past = list(old.get("past") or [])
+    saved, new = old.get("quote") or {}, entry.get("quote") or {}
+    if saved.get("items"):
+        if not new.get("items"):
+            entry["quote"], entry["state_at"] = saved, old.get("state_at", "")
+        # 存檔時截過品項的沒辦法比，不記，免得每天都多一筆
+        elif not old.get("trunc") and _priced(saved) != _priced(new):
+            slim = {
+                "currency": saved.get("currency", ""),
+                "items": [{k: i[k] for k in _ITEM_KEYS if k in i} for i in saved["items"]],
+            }
+            past.append({"at": old.get("state_at", ""), "quote": slim})
+    if past:
+        entry["past"] = past
+    return entry
+
+
 def dump(data: dict) -> str:
     text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     if len(text) <= _CHUNK * _MAX_CHUNKS:
         return text
-    # 超過欄位上限（極少見）：先丟備註，再截品項，並標記
+    # 超過欄位上限（極少見）：先丟最舊的改價紀錄，再丟備註、截品項，並標記
+    if data.get("past"):
+        rest = data["past"][1:]
+        data = {k: v for k, v in data.items() if k != "past"}
+        return dump({**data, "past": rest} if rest else data)
     quote = dict(data.get("quote") or {})
     quote["note"] = ""
     data = {**data, "quote": quote}
@@ -60,8 +102,8 @@ def parse_json(text: str) -> dict:
 
 def entry_text_for(q: dict, saved: str, win: dict | None = None) -> str:
     """要寫入「報價資料」的內容；已存的得標日不會因為這次沒帶得標通知而被洗掉。"""
-    entry = ledger_entry(q, win)
     old = parse_json(saved)
+    entry = carry_history(ledger_entry(q, win), old)
     if "win" not in entry and old.get("win"):
         entry["win"], entry["wch"] = old["win"], old.get("wch", "gen")
     return dump(entry)

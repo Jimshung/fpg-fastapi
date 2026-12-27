@@ -535,6 +535,7 @@ function card(c){
   const open=el("button","open"),top=el("span","top");
   if(!read.has(key(c))){const d=el("span","dot");d.title="未讀";top.append(d)}
   top.append(duePill(c),el("span","date",`${md(c.due)}${c.dueTime?" "+c.dueTime:""} 截止`));
+  if(c.cnt>1)top.append(el("span","tag act",`第 ${c.cnt} 次公告`));
   if(st.q.trim())top.append(el("span","tag",c.src==="pcc"?"政府變賣":"台塑標售"),el("span","date",`公告 ${md(c.ann)}`));
   open.append(top,el("span","title",title(c)),el("span","sub",subtitle(c)),
     el("span","sub",c.src==="pcc"?`底價 ${c.price||"未列"}`:`${c.items.length} 項品項・${c.files?c.files+" 個附件":"無附件"}`));
@@ -788,6 +789,33 @@ function lineButton(c,box){
   },"image/jpeg",0.92);
   return [b,out];
 }
+// 同一次公告裡改過價：舊價（時間）→ 現在的價
+const quoteShort=q=>{const t=quoteTotal(q);if(t!=null)return money(q,t);const i=q.items.find(i=>i.price);return i?`${money(q,i.price)} / ${i.unit}`:"金額未取得"};
+function pastNote(r){
+  if(!r||!r.quote||!(r.past&&r.past.length))return null;
+  const old=r.past.map(x=>`${quoteShort(x.quote)}${x.at?`（${md(x.at.slice(0,10))}）`:""}`);
+  return el("p","note",`改價紀錄：${[...old,quoteShort(r.quote)].join(" → ")}`);
+}
+// 重新公告：上次的日期，加上之前每一次你的報價和結果
+function prevRound(c){
+  if(!(c.cnt>1))return [];
+  const p=c.prev,parts=[el("h3",null,`第 ${c.cnt} 次公告`)];
+  if(p)parts.push(el("p","note",`上次是第 ${p.cnt} 次：公告 ${md(p.ann)}・截止 ${md(p.due)}`));
+  if(!OVD)return parts;
+  const mine=new Map();
+  [...ovRows("gen"),...ovRows("cmp")].filter(r=>!todo(r)).concat(HQ).forEach(r=>{
+    const n=Number(r.cnt);
+    if(up(r.id)===up(c.id)&&n<c.cnt&&(r.quote||!mine.has(n)))mine.set(n,r);
+  });
+  if(!mine.size){parts.push(el("p","note","之前幾次沒有你的報價紀錄。"));return parts}
+  [...mine].sort((a,b)=>b[0]-a[0]).forEach(([n,q])=>{
+    const won=WINS.some(w=>up(w.id)===up(c.id)&&Number(w.cnt)===n);
+    parts.push(el("p","note",`第 ${n} 次：你有報價，${won?"得標":expired(q)?"沒有得標通知":"還在等開標"}。`));
+    if(q.quote)parts.push(quoteBox(q.quote,q.contract));
+    const h=pastNote(q);if(h)parts.push(h);
+  });
+  return parts;
+}
 function detail(c){
   const box=$("detail");
   if(!c){box.replaceChildren(el("div","empty","選一個案件看內容"));return}
@@ -808,8 +836,9 @@ function detail(c){
     if(bid.quote&&bid.quote.items.length>3){
       const d=el("details","mybid");d.append(el("summary",null,`看 ${bid.quote.items.length} 項報價明細`),body);body=d;
     }
-    parts.splice(4,0,el("h3",null,"我的投標"),el("div","bid",bidText(bid.quote)),body);
+    parts.splice(4,0,el("h3",null,"我的投標"),el("div","bid",bidText(bid.quote)),...[pastNote(bid)].filter(Boolean),body);
   }
+  parts.push(...prevRound(c));
   if(c.items&&c.items.length){
     const sc=el("div","scroll"),t=el("table"),h=el("tr");
     h.append(el("th",null,"品名規格"),el("th","q","數量"));t.append(h);
@@ -850,7 +879,11 @@ const BIDS=new Map();
   .forEach(r=>{const k=up(r.id),old=BIDS.get(k);
     // 同一次在兩個來源都有時，別讓沒有報價內容的那筆蓋掉有內容的
     if(!old||r.quote||Number(r.cnt)!==Number(old.cnt))BIDS.set(k,r)});
-const bidOf=c=>c.src==="fpg"?BIDS.get(up(c.id)):undefined;
+const bidOf=c=>{
+  if(c.src!=="fpg")return;
+  const b=BIDS.get(up(c.id));
+  return b&&!(c.cnt&&Number(b.cnt)<c.cnt)?b:undefined;  // 前幾次公告的報價另外顯示在「上次公告」
+};
 function bidText(q){
   if(!q)return "已投標（金額未取得）";
   const t=quoteTotal(q);

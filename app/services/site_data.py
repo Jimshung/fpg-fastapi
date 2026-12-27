@@ -12,6 +12,7 @@ from pathlib import Path
 from app.services.contract_price import parse_price_value
 from app.services.mail_digest import parse_items
 from app.services.notion_contract_record import recorded_prices, recorded_state, recorded_terms_parsed
+from app.services.notion_ledger import carry_history
 from app.services.notion_mail_source import prop_text
 from app.services.pcc_mail_digest import split_when
 
@@ -39,6 +40,36 @@ def file_count(page: dict) -> int:
     return len(((page.get("properties") or {}).get("附件") or {}).get("files") or [])
 
 
+def _round(page: dict) -> int:
+    """公告次數（"01"、"02"…）；沒填或不是數字回傳 0。"""
+    text = prop_text(page, "公告次數").strip()
+    return int(text) if text.isdigit() else 0
+
+
+def relisted_ids(records: list[dict]) -> list[str]:
+    """重新公告（第 2 次以上）的台塑案號。"""
+    return sorted({r["id"] for r in records if r["src"] == "fpg" and r["cnt"] >= 2})
+
+
+def attach_previous(records: list[dict], pages: list[dict]) -> None:
+    """同案號的上一次公告（次數較小者中最大的那次）放進 record["prev"]。"""
+    rounds: dict[str, dict[int, dict]] = {}
+    for page in pages:
+        cnt = _round(page)
+        if cnt:
+            rounds.setdefault(prop_text(page, "標售案號").upper(), {})[cnt] = {
+                "cnt": cnt,
+                "ann": prop_text(page, "公告日")[:10],
+                "due": prop_text(page, "報價截止日")[:10],
+            }
+    for r in records:
+        if r["src"] != "fpg" or r["cnt"] < 2:
+            continue
+        older = {n: v for n, v in rounds.get(r["id"].upper(), {}).items() if n < r["cnt"]}
+        if older:
+            r["prev"] = older[max(older)]
+
+
 def fpg_record(page: dict) -> dict:
     location = prop_text(page, "提貨地點")
     company = prop_text(page, "委託公司")
@@ -46,6 +77,7 @@ def fpg_record(page: dict) -> dict:
         "src": "fpg",
         "pid": page.get("id", ""),
         "id": prop_text(page, "標售案號"),
+        "cnt": _round(page),
         "ann": prop_text(page, "公告日")[:10],
         "due": prop_text(page, "報價截止日")[:10],
         "type": prop_text(page, "案件類型"),
@@ -120,7 +152,7 @@ def overview_payload(raw: dict, now: datetime) -> dict:
         out["history"] = {
             "from": hist["from"],
             "to": hist["to"],
-            "quoted": _pick(hist["quoted"], ("id", "cnt", "ann", "due", "due_time", "place", "state_at", "active", "quote", "contract")),
+            "quoted": _pick(hist["quoted"], ("id", "cnt", "ann", "due", "due_time", "place", "state_at", "active", "quote", "contract", "past")),
             "missed": _pick(hist["missed"], ("id", "cnt", "ann", "due", "due_time", "place", "viewed", "active")),
             "missedByMonth": hist["missedByMonth"],
         }
@@ -224,12 +256,19 @@ def merge_ledger(raw: dict, entries: list[dict], stats: dict, today: str) -> dic
     """
     hist = dict(raw.get("history") or {"from": today, "to": today, "quoted": [], "missed": [], "missedByMonth": {}})
     live_keys = {(q["id"].upper(), q["cnt"]) for q in hist["quoted"]}
+    saved = {(e["id"].upper(), e.get("cnt", "")): e for e in entries}
+    # 台塑網現有的為準，但改價紀錄只有 Notion 有；Notion 還沒更新時，舊價在這裡就先接上
+    live = [
+        carry_history(dict(q), saved[(q["id"].upper(), q["cnt"])])
+        if (q["id"].upper(), q["cnt"]) in saved else q
+        for q in hist["quoted"]
+    ]
     old = [
         {k: v for k, v in e.items() if k not in ("win", "wch", "trunc")}
         for e in entries
         if (e["id"].upper(), e.get("cnt", "")) not in live_keys
     ]
-    quoted = hist["quoted"] + old
+    quoted = live + old
     live_from = hist["from"]
     hist["quoted"] = quoted
     dues = [q["due"] for q in quoted if q.get("due")]
