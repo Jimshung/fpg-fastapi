@@ -8,8 +8,10 @@ import pytest
 
 from app.services.site_data import (
     PLACEHOLDER,
+    attach_previous,
     build_payload,
     extract_area,
+    relisted_ids,
     render_site,
     window_start,
     write_site,
@@ -224,3 +226,21 @@ def test_overview_payload_keeps_contract_price():
     out = overview_payload(raw, datetime(2026, 1, 2, tzinfo=timezone.utc))
     assert out["history"]["quoted"][0]["contract"] == {"price": 5.0, "cur": "NTD"}
     assert "secret" not in out["history"]["quoted"][0]
+
+
+def test_previous_round_attached_to_relisted_case():
+    def page(cnt, ann):
+        return fpg_page(**{"公告次數": text(cnt), "公告日": {"type": "date", "date": {"start": ann}}})
+
+    records = build_payload([page("03", "2026-12-02")], [pcc_page()], NOW)["cases"]
+    assert relisted_ids(records) == ["DEMO-F1"]
+    attach_previous(records, [page("01", "2026-10-01"), page("02", "2026-11-01"), page("03", "2026-12-02")])
+    fpg = next(r for r in records if r["src"] == "fpg")
+    assert fpg["cnt"] == 3
+    assert (fpg["prev"]["cnt"], fpg["prev"]["ann"]) == (2, "2026-11-01")
+
+
+def test_first_round_has_no_previous():
+    records = build_payload([fpg_page(**{"公告次數": text("01")})], [], NOW)["cases"]
+    attach_previous(records, [fpg_page(**{"公告次數": text("01")})])
+    assert relisted_ids(records) == [] and "prev" not in records[0]

@@ -34,6 +34,7 @@ from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
 from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, big_notice, write_encrypted
 from app.services.site_data import (
     TAIPEI,
+    attach_previous,
     build_payload,
     attach_contract_prices,
     contract_items,
@@ -41,6 +42,7 @@ from app.services.site_data import (
     merge_contract_wins,
     merge_ledger,
     overview_payload,
+    relisted_ids,
     render_site,
     window_start,
     write_site,
@@ -76,6 +78,16 @@ async def fetch_pages(service, since: str, date_property: str) -> list[dict]:
     }
     async with service() as notion:
         return await source.query_pages(notion, query)
+
+
+async def fetch_rounds(ids: list[str]) -> list[dict]:
+    """重新公告案件的歷次公告頁（上一次通常早於網頁的日期範圍）。"""
+    pages: list[dict] = []
+    async with NotionArchiveService() as notion:
+        for start in range(0, len(ids), 100):  # Notion 一組條件最多 100 個
+            query = {"or": [{"property": "標售案號", "title": {"equals": i}} for i in ids[start : start + 100]]}
+            pages += await source.query_pages(notion, query)
+    return pages
 
 
 async def attach_files(
@@ -194,6 +206,10 @@ async def run(args: argparse.Namespace) -> int:
         logger.warning("未設定 PCC_NOTION_DATABASE_ID，網頁不含政府變賣")
         pcc_pages = []
     payload = build_payload(fpg_pages, pcc_pages, now)
+    try:
+        attach_previous(payload["cases"], await fetch_rounds(relisted_ids(payload["cases"])))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("上次公告讀取失敗，網頁只標次數：%s", type(exc).__name__)
     # 今日截止以台塑公報頁為準；抓不到時退回歸檔的截止日，不讓整個網頁失敗
     try:
         rows = await asyncio.to_thread(lambda: fpg_board.parse_board(fpg_board.fetch_html()))
