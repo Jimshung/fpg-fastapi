@@ -85,8 +85,18 @@ h1{font-size:22px;margin:0}
   .gh .n{order:1}
   .gh::after{content:"";order:2;flex-basis:100%}
   .gh .ph,.gh .e{order:3}
+  /* 沒有電話文字時第二行只剩截止日，直接併回第一行 */
+  .gh .ph:empty,.gh:has(.ph:empty)::after{display:none}
+  .gh:has(.ph:empty) .e{order:0}
   .gh .ph{margin-left:calc(1em + 8px);min-width:0;overflow-wrap:anywhere}
 }
+/* 聯絡人分組標題：上半是展開鈕，下半是撥號鈕（連結不能放在按鈕裡，所以外面多包一層） */
+.ghbox{background:var(--card);border:1px solid var(--line);border-radius:10px;position:sticky;top:0;z-index:2}
+.ghbox .gh{position:static;border:0;background:none}
+.ghbox .calls{padding:0 12px 10px calc(1em + 20px)}
+.calls{display:flex;flex-wrap:wrap;gap:8px}
+.call{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 14px;border-radius:999px;background:var(--soft);color:var(--fg);font-family:var(--num);font-size:14px;font-weight:700;text-decoration:none}
+dd .calls{margin-top:4px}
 .gbody{display:flex;flex-direction:column;gap:10px;padding-left:10px;border-left:2px solid var(--line);margin:-2px 0 4px 8px}
 .cmp .item .open{display:grid;grid-template-columns:auto 1fr;gap:0 10px;padding:8px 12px;align-items:center}
 .cmp .item .top{grid-row:1/3;padding-right:0;flex-direction:column;align-items:flex-start;gap:2px}
@@ -369,6 +379,45 @@ const gKey={
   org:c=>({name:c.org||"未列公司",tel:""})
 };
 const contactOf=c=>{const [n,...t]=(c.contact||"").split(/\s*\/\s*/);return {name:(n||"").trim()||"未列聯絡人",tel:t.join(" / ")}};
+// 從聯絡人文字找出可直接撥的電話。實際寫法很雜：05-1234567#12、02-12345678轉12、( 049 ) 1234567 分機 12、
+// 07-1234567-12、姓名後面括號裡再寫一支。廠內短號（435-1234、1234）沒有區碼，外線撥不通，不列入。
+function phones(text){
+  const s=(text||"").normalize("NFKC"),out=[],start=/\(\s*(0?[2-9]\d{0,2})\s*\)|0[2-9]/g;
+  let m,rest="",from=0;
+  while((m=start.exec(s))){
+    let i=start.lastIndex,d=m[1]?m[1].replace(/^0?/,"0"):m[0];
+    if(!m[1]&&/\d/.test(s[m.index-1]||""))continue;
+    if(!m[1])while(d.length<3&&/\d/.test(s[i]||""))d+=s[i++];
+    const len=/^(02|09|04[239])/.test(d)?10:9;  // 含區碼的完整碼數
+    while(d.length<len){
+      const g=/^[-. ]{0,3}(\d)/.exec(s.slice(i,i+4));if(!g)break;
+      d+=g[1];i+=g[0].length;
+    }
+    if(d.length<len||/^\d{2}/.test(s.slice(i)))continue;
+    if(/\d/.test(s[i]||""))d+=s[i++];  // 原文多打一碼：照原文撥，不猜哪一碼是多的
+    const x=/^\s*(?:(?:#|轉?\s*分機|轉|ext\.?)\s*:?\s*|-)(\d{1,6})(?!\d)/i.exec(s.slice(i));
+    if(x)i+=x[0].length;
+    const a=/^09/.test(d)?4:/^08[23]6/.test(d)?4:/^(037|049|08[29])/.test(d)?3:2,ext=x?x[1]:"";
+    const main=a===4&&d[1]==="9"?`${d.slice(0,4)}-${d.slice(4,7)}-${d.slice(7)}`:`${d.slice(0,a)}-${d.slice(a)}`;
+    // 逗號＝接通後停一下再自動按分機
+    if(!out.some(p=>p.href===`tel:${d}${ext&&","+ext}`))out.push({href:`tel:${d}${ext&&","+ext}`,label:main+(ext&&` 分機 ${ext}`)});
+    rest+=s.slice(from,m.index);from=start.lastIndex=i;
+  }
+  return {list:out,rest:(rest+s.slice(from)).replace(/^[\s#\-\/、,;()]+|[\s#\-\/、,;()]+$/g,"")};  // rest＝電話以外還剩的文字
+}
+function callRow(name,list){
+  const box=el("div","calls");
+  list.forEach(p=>{const a=el("a","call","📞 "+p.label);a.href=p.href;a.setAttribute("aria-label",`撥打 ${name} ${p.label}`);box.append(a)});
+  return box;
+}
+// 明細的聯絡人：只有「姓名／一支電話」時顯示姓名＋按鈕；寫法複雜就保留原文，才看得出哪支是誰的
+function contactCell(c){
+  const dd=el("dd"),who=contactOf(c),all=phones(c.contact).list,tel=phones(who.tel);
+  const simple=all.length===1&&tel.list.length===1&&!tel.rest;
+  dd.append(simple?who.name:c.contact);
+  if(all.length)dd.append(callRow(who.name,all));
+  return dd;
+}
 function groupRows(rows){
   const m=new Map();
   rows.forEach(c=>{const kk=gKey[st.grp](c),k=kk.name;if(!m.has(k))m.set(k,{name:k,tels:new Set(),rows:[]});const g=m.get(k);const t=kk.tel;if(t)g.tels.add(t);g.rows.push(c)});
@@ -376,11 +425,17 @@ function groupRows(rows){
 }
 function groupHead(g,open){
   const h=el("button","gh");h.setAttribute("aria-expanded",open);
+  // 列印模式整排都是勾選用，不放撥號鈕，免得誤觸
+  const calls=st.grp==="contact"&&!picking?phones(g.rows.map(c=>c.contact||"").join("\n")).list:[];
+  const tels=[...g.tels].filter(t=>!calls.length||phones(t).rest||!phones(t).list.length);
   const due=g.rows.map(c=>c.due).filter(Boolean)[0];
-  h.append(el("span","arr","▶"),el("b",null,g.name),el("span","ph",[...g.tels].join("、")),
+  h.append(el("span","arr","▶"),el("b",null,g.name),el("span","ph",tels.join("、")),
     el("span","e",due?`最早 ${md(due)} 截止`:""),el("span","n",g.rows.length+" 案"));
   h.onclick=()=>{gTouch.set(g.name,!open);render()};
-  if(!picking)return h;
+  if(!picking){
+    if(!calls.length)return h;
+    const box=el("div","ghbox");box.append(h,callRow(g.name,calls));return box;
+  }
   // 列印模式：組別前面多一個「整組勾選」
   const n=g.rows.filter(c=>picked.has(key(c))).length,all=n===g.rows.length;
   const b=checkbox(el("button","gcheck"),all?"true":n?"mixed":"false");b.setAttribute("aria-label",`整組勾選：${g.name}`);
@@ -827,7 +882,7 @@ function detail(c){
   }else{
     rows.push(["類型",c.type],["委託公司",c.org],["提貨地點",c.place],["提貨期限",c.pickup],["聯絡人",c.contact]);
   }
-  rows.filter(r=>r[1]).forEach(([k,v])=>dl.append(el("dt",null,k),el("dd",null,v)));
+  rows.filter(r=>r[1]).forEach(([k,v])=>dl.append(el("dt",null,k),k==="聯絡人"?contactCell(c):el("dd",null,v)));
   const parts=[back,duePill(c),el("h2",null,title(c)),el("div","sub",subtitle(c)),dl];
   const bid=bidOf(c);
   if(bid){
