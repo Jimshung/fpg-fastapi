@@ -244,14 +244,14 @@ async def run(args: argparse.Namespace) -> int:
             logger.info("有 %s 個附件太大，已寫入通知檔", notice.count("\n"))
     for record in payload["cases"]:
         record.pop("pid", None)
-    page = render_site(TEMPLATE.read_text(encoding="utf-8"), payload)
+    inner = page = render_site(TEMPLATE.read_text(encoding="utf-8"), payload)
     if not args.plain:
         try:
             page = encrypt_page(page, password, GATE_TEMPLATE.read_text(encoding="utf-8"))
         except WeakPasswordError as exc:
             logger.error("%s", exc)
             return 2
-    target = write_site(out_dir, page)
+    target = write_site(out_dir, page, "" if args.plain else inner)
     # 只記數量，不記案件內容
     logger.info(
         "已產生網頁（%s）：台塑 %s 案、政府變賣 %s 案、%.0f KB",

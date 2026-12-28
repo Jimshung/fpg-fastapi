@@ -134,6 +134,7 @@ python -m app.scripts.build_site --plain  # 不加密，只供本機預覽
 
 - 版面範本 `app/site/index.template.html`、解鎖頁 `app/site/gate.template.html`；資料整理 `app/services/site_data.py`，加密 `app/services/site_crypto.py`
 - 加密：PBKDF2-HMAC-SHA256（600,000 次）＋ AES-256-GCM，瀏覽器用內建 WebCrypto 解密，沒有外部程式庫
+- 安全標頭（`app/site/_headers`）只允許網站自己的兩段 script，雜湊在每次建置時自動計算；範本每頁只能有一段 `<script>`，不可用 `onclick="…"` 這類 HTML 內嵌事件（會被瀏覽器擋下）
 - 網頁本身先擋在 Cloudflare Access 後面，但萬一外流，**拿到密文的人能離線猜密碼**：密碼請用 4 個以上隨機詞或 20 字以上，最短強制 12 字元；不要重複使用其他地方的密碼，也不要放進對話或 commit
 - 沒有加密的輸出（`--plain`）含聯絡人：`site/` 已加入 `.gitignore`，不可 commit、不可上傳
 - 每日更新由 `.github/workflows/site.yml` 負責：歸檔 workflow 結束後自動重建並發布。**預設關閉**，要設定：

@@ -1,4 +1,6 @@
 """每日標售網頁資料：全部用假案件，不連網。"""
+import base64
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -6,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app.services.site_crypto import encrypt_page
 from app.services.site_data import (
     PLACEHOLDER,
     attach_previous,
@@ -18,6 +21,7 @@ from app.services.site_data import (
 )
 
 TEMPLATE = Path("app/site/index.template.html").read_text(encoding="utf-8")
+GATE = Path("app/site/gate.template.html").read_text(encoding="utf-8")
 
 
 def text(value, kind="rich_text"):
@@ -160,6 +164,44 @@ def test_write_site_includes_security_headers(tmp_path):
     headers = (tmp_path / "_headers").read_text(encoding="utf-8")
     assert "Content-Security-Policy" in headers and "frame-ancestors 'none'" in headers
     assert "connect-src 'self'" in headers
+
+
+def _script_src(out_dir):
+    headers = (out_dir / "_headers").read_text(encoding="utf-8")
+    return re.search(r"script-src ([^;]*);", headers).group(1).split()
+
+
+def _sha256(html):
+    body = html.split("<script>", 1)[1].split("</script>", 1)[0]
+    return f"'sha256-{base64.b64encode(hashlib.sha256(body.encode()).digest()).decode()}'"
+
+
+def test_csp_allows_only_own_scripts(tmp_path):
+    inner = render_site(TEMPLATE, build_payload([fpg_page()], [], NOW))
+    gate = encrypt_page(inner, "correct horse battery staple", GATE)
+    write_site(tmp_path, gate, inner)
+    # 解鎖後的內層頁沿用解鎖頁的標頭，兩段都要在；其他一律不准
+    assert _script_src(tmp_path) == [_sha256(gate), _sha256(inner)]
+
+
+def test_csp_blocks_scripts_when_page_has_none(tmp_path):
+    write_site(tmp_path, "<p>x</p>")
+    assert _script_src(tmp_path) == ["'none'"]
+
+
+@pytest.mark.parametrize(
+    "html", ["<script>a</script><script>b</script>", '<script src="x.js"></script>', "<script>a"]
+)
+def test_write_site_rejects_unexpected_scripts(tmp_path, html):
+    with pytest.raises(ValueError):
+        write_site(tmp_path, html)
+
+
+def test_templates_have_no_inline_event_handlers():
+    # CSP 只放行整段 script，HTML 裡的 onclick="…"、javascript: 會被瀏覽器擋下
+    for html in (TEMPLATE, GATE):
+        markup = re.sub(r"<script>.*?</script>", "", html, flags=re.S)
+        assert not re.search(r"<[^>]*\son[a-z]+\s*=|javascript:", markup, re.I)
 
 
 def test_gate_login_expires_after_one_hour():

@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
@@ -19,6 +21,7 @@ from app.services.pcc_mail_digest import split_when
 TAIPEI = timezone(timedelta(hours=8))
 WINDOW_DAYS = 14
 PLACEHOLDER = "/*__SITE_DATA__*/null"
+HASHES_PLACEHOLDER = "__SCRIPT_HASHES__"
 
 _PLACES = (
     "台北 新北 基隆 桃園 新竹 苗栗 台中 彰化 南投 雲林 嘉義 台南 高雄 屏東 "
@@ -315,12 +318,32 @@ def render_site(template: str, payload: dict) -> str:
     return template.replace(PLACEHOLDER, data)
 
 
-def write_site(out_dir: Path, page_html: str) -> Path:
+def script_hash(page_html: str) -> str:
+    """頁面唯一一段 script 的 CSP 雜湊；沒有 script 回傳空字串。
+
+    資料也在 script 裡，所以每次建置都要用最後輸出的內容重算。
+    數量或寫法不符就報錯：寧可這次不更新，也不要發布一個被瀏覽器擋住的空白頁。
+    """
+    bodies = re.findall(r"<script>(.*?)</script>", page_html, re.S)
+    if len(bodies) != len(re.findall(r"<script\b", page_html, re.I)) or len(bodies) > 1:
+        raise ValueError("每頁只能有一段不帶屬性的 <script>")
+    if not bodies:
+        return ""
+    digest = hashlib.sha256(bodies[0].encode("utf-8")).digest()
+    return f"'sha256-{base64.b64encode(digest).decode()}'"
+
+
+def write_site(out_dir: Path, page_html: str, inner_html: str = "") -> Path:
+    """inner_html：加密前的內層頁。解鎖後它沿用同一份安全標頭，script 也要列入允許。"""
+    hashes = " ".join(filter(None, map(script_hash, (page_html, inner_html)))) or "'none'"
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "index.html"
     target.write_text(page_html, encoding="utf-8")
     # 不讓搜尋引擎收錄
     headers = Path(__file__).resolve().parents[1] / "site" / "_headers"
-    (out_dir / "_headers").write_text(headers.read_text(encoding="utf-8"), encoding="utf-8")
+    text = headers.read_text(encoding="utf-8")
+    if text.count(HASHES_PLACEHOLDER) != 1:
+        raise ValueError("安全標頭範本缺少 script 雜湊佔位符")
+    (out_dir / "_headers").write_text(text.replace(HASHES_PLACEHOLDER, hashes), encoding="utf-8")
     (out_dir / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     return target
