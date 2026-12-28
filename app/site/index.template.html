@@ -399,11 +399,14 @@ function phones(text){
     if(x)i+=x[0].length;
     const a=/^09/.test(d)?4:/^08[23]6/.test(d)?4:/^(037|049|08[29])/.test(d)?3:2,ext=x?x[1]:"";
     const main=a===4&&d[1]==="9"?`${d.slice(0,4)}-${d.slice(4,7)}-${d.slice(7)}`:`${d.slice(0,a)}-${d.slice(a)}`;
-    // 逗號＝接通後停一下再自動按分機
-    if(!out.some(p=>p.href===`tel:${d}${ext&&","+ext}`))out.push({href:`tel:${d}${ext&&","+ext}`,label:main+(ext&&` 分機 ${ext}`)});
+    // 只撥主號；分機寫在按鈕上，接通後自己按
+    const label=main+(ext&&` 分機 ${ext}`);
+    if(!out.some(p=>p.label===label))out.push({href:"tel:"+d,label,ext});
     rest+=s.slice(from,m.index);from=start.lastIndex=i;
   }
-  return {list:out,rest:(rest+s.slice(from)).replace(/^[\s#\-\/、,;()]+|[\s#\-\/、,;()]+$/g,"")};  // rest＝電話以外還剩的文字
+  // 同一支主號已有帶分機的按鈕，就不再放一顆沒分機的
+  const list=out.filter(p=>p.ext||!out.some(o=>o.ext&&o.href===p.href));
+  return {list,rest:(rest+s.slice(from)).replace(/^[\s#\-\/、,;()]+|[\s#\-\/、,;()]+$/g,"")};  // rest＝電話以外還剩的文字
 }
 function callRow(name,list){
   const box=el("div","calls");
