@@ -18,7 +18,7 @@ from app.core.config import settings
 from app.services.bid_record_sync import record_quoted
 from app.services.bid_calendar import TAIPEI, Change, diff_events, lists_complete, quoted_events
 from app.services.bid_pending import keywords_for, morning_summary, pending_events, plan_pending
-from app.services.bid_watch import watch_start
+from app.services.bid_watch import parse_ranks, rank_changes, watch_start
 from app.services import notion_mail_source as source
 from app.services.fpg_http_client import FpgHttpClient
 from app.services.google_calendar import GoogleCalendar
@@ -121,6 +121,8 @@ async def run(args: argparse.Namespace) -> int:
         overview = await fpg.fetch_bid_overview()
         if not args.dry_run:
             await record_bids(fpg, overview)
+        ranks = {(cid, cnt): parse_ranks(html) for (key_, cid, cnt), html in fpg.quoted_html.items() if key_ == "cmp"}
+    logger.info("競標已報價 %s 案，讀到單價排行 %s 案", len(ranks), sum(map(bool, ranks.values())))
     now = datetime.now(TAIPEI)
     # 快截止的已報價競標案 → 告訴 workflow 啟動截止前追蹤
     if start := watch_start(overview, now):
@@ -135,6 +137,8 @@ async def run(args: argparse.Namespace) -> int:
         if not args.dry_run:
             await apply(calendar, changes)
             report_changed(bool(changes))
+            # 截止當天的排行檢查；排行不算日曆變動，不觸發網頁重建
+            await apply(calendar, rank_changes(existing, overview, ranks, now))
     pending_id = os.environ.get("GOOGLE_PENDING_CALENDAR_ID", "")
     if pending_id:
         await sync_pending(key, pending_id, overview, now, args.dry_run)
