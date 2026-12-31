@@ -299,6 +299,9 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 logger.exception("PCC 搜尋失敗")
                 headline = f"❌ PCC 搜尋失敗（{range_label}），未擷取任何案件\n原因：{exc}"
                 exit_code = 1
+            if latest:
+                # 查詢區間固定回看 14 天，不代表這 14 天都沒歸檔
+                headline += f"\nNotion 目前最新公告日：{latest.isoformat()}（之前已歸檔的不受影響）"
             headline = f"{headline}\n{CHROME_BACKUP_HINT}"
             fb_start = min(resolve_fallback_start(start, latest), end)
             # openfun 只能依公告日逐日查，截止投標模式與長區間不適用

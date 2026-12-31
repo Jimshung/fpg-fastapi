@@ -112,6 +112,14 @@ def test_client_error_not_retried_and_bad_body_is(monkeypatch):
     assert len(calls) == 3
 
 
+def test_cloudflare_challenge_is_named_and_not_retried(monkeypatch):
+    page = '<script src="https://challenges.cloudflare.com/x"></script>'
+    c, _, calls = _client(monkeypatch, [(403, "", page)])
+    with pytest.raises(OpenfunError, match="真人驗證"):
+        asyncio.run(c._get("x", {}))
+    assert len(calls) == 1
+
+
 def test_fetch_stops_when_rate_limited(monkeypatch):
     c, _, calls = _client(monkeypatch, [(429, "", "")] * 3)
     cases = [_case("1", unit=""), _case("2"), _case("3")]
@@ -197,6 +205,7 @@ def test_fallback_failure_keeps_original_exit_code(monkeypatch, tmp_path):
     text = (tmp_path / "d.txt").read_text()
     assert "WAF" in text and "備援也失敗" in text and calls["upserted"] == []
     assert runmod.CHROME_BACKUP_HINT in text
+    assert "Notion 目前最新公告日：2026-11-18" in text
 
 
 def test_fallback_with_no_usable_detail_counts_as_failure(monkeypatch, tmp_path):

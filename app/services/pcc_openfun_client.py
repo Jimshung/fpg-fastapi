@@ -185,6 +185,11 @@ class PccOpenfunClient:
                         if int(retry_after) > MAX_RETRY_AFTER:
                             raise error
                         wait = max(wait, float(retry_after))
+                elif status == 403 and "challenges.cloudflare.com" in text:
+                    # 站方開了 Cloudflare 真人驗證，程式無法通過，重試也沒用
+                    raise OpenfunError(
+                        "openfun 要求真人驗證（Cloudflare），不開放程式存取"
+                    )
                 elif 400 <= status < 500:
                     raise OpenfunError(f"openfun HTTP {status}")
                 elif status >= 500:

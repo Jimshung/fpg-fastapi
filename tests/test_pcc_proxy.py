@@ -4,7 +4,11 @@ import json
 import pytest
 
 from app.core.config import Settings
-from app.services.pcc_http_client import PccHttpClient, PccWafBlockedError
+from app.services.pcc_http_client import (
+    PccHttpClient,
+    PccUnreachableError,
+    PccWafBlockedError,
+)
 
 
 def run(coro):
@@ -112,3 +116,13 @@ def test_relay_empty_body_reports_empty(monkeypatch):
     c._session = fake_session("")
     with pytest.raises(RuntimeError, match="空內容"):
         run(c._relay_get(URL))
+
+
+def test_relay_unreachable_pcc_has_short_reason_without_url():
+    c = make()
+    c._session = fake_session(
+        {"status": 502, "error": f"fetch failed: Exception: 無法開啟網址：{URL}?a=1&b=2"}
+    )
+    with pytest.raises(PccUnreachableError, match="代理連不上 PCC") as info:
+        run(c._relay_get(URL))
+    assert "http" not in str(info.value)
