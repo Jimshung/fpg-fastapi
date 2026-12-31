@@ -79,6 +79,14 @@ class PccUnexpectedPageError(RuntimeError):
     """搜尋回應不是可辨識的結果頁（維護、改版、空白頁等），不可當成零筆。"""
 
 
+class PccUnreachableError(RuntimeError):
+    """代理正常，但代理連不到 PCC（停機、逾時或 IP 被擋）；與金鑰、網址無關。"""
+
+
+# GAS UrlFetchApp 連不上目標主機時的例外文字（依帳號語系而異）
+_GAS_UNREACHABLE_MARKERS = ("無法開啟網址", "Address unavailable")
+
+
 def summarize_response(status: int, headers, html: str, limit: int = 300) -> str:
     """回應摘要（狀態碼、關鍵標頭、內文前段純文字），供診斷用。
 
@@ -221,7 +229,12 @@ class PccHttpClient:
                 )
                 await asyncio.sleep(10 * attempt)
         if data.get("error"):  # 代理本身拒絕（金鑰錯誤、網址不在白名單）
-            raise RuntimeError(f"PCC 代理拒絕請求：{data['error']}")
+            error = str(data["error"])
+            if any(m in error for m in _GAS_UNREACHABLE_MARKERS):
+                raise PccUnreachableError(
+                    "代理連不上 PCC 網站（PCC 停機，或擋了代理的 IP）"
+                )
+            raise RuntimeError(f"PCC 代理拒絕請求：{error}")
         status = int(data.get("status", 0))
         body = data.get("body", "")
         self._raise_if_waf_blocked(status, {}, body)
