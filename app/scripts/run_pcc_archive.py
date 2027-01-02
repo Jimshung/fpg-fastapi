@@ -47,8 +47,8 @@ logger = logging.getLogger(__name__)
 
 # PCC 擋程式時，真人瀏覽器（Chrome）仍查得到；Telegram 失敗訊息帶這行，提醒補件做法
 CHROME_BACKUP_HINT = (
-    "👉 補件：在 Claude 桌面版執行排程「PCC 與 openfun 漏案比對＋補 Notion」"
-    "（Chrome 要開著且已連上擴充功能）"
+    "👉 補件：Claude 桌面版平日早上會跑「PCC 用 Chrome 抓案件補 Notion」；"
+    "要馬上補就到該排程按 Run now（Chrome 要開著且已連上擴充功能）"
 )
 
 
