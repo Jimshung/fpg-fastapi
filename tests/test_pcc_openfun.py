@@ -222,3 +222,23 @@ def test_fallback_not_used_when_pcc_works(monkeypatch, tmp_path):
     seen = _fallback(monkeypatch, [])
     assert asyncio.run(runmod.run_pcc_archive(args)) == 0
     assert seen == {} and "openfun" not in (tmp_path / "d.txt").read_text()
+
+
+@pytest.mark.parametrize(
+    "error, quiet",
+    [
+        (runmod.PccUnreachableError("連不上"), True),
+        (PccWafBlockedError("blocked"), True),
+        (RuntimeError("別的錯"), False),
+    ],
+)
+def test_quiet_only_when_pcc_cannot_be_reached(monkeypatch, tmp_path, error, quiet):
+    def search():
+        raise error
+
+    _, args = _wire(monkeypatch, tmp_path, search=search)
+    _fallback(monkeypatch, [], fail=OpenfunError("openfun HTTP 503"))
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert asyncio.run(runmod.run_pcc_archive(args)) != 0
+    assert (output.exists() and "quiet=true" in output.read_text()) is quiet

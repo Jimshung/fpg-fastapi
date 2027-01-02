@@ -30,6 +30,7 @@ from app.services.bid_pending import pcc_keywords
 from app.services.pcc_http_client import (
     DEFAULT_DEADLINE_END,
     PccHttpClient,
+    PccUnreachableError,
     PccWafBlockedError,
 )
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
@@ -50,6 +51,17 @@ CHROME_BACKUP_HINT = (
     "👉 補件：Claude 桌面版平日早上會跑「PCC 用 Chrome 抓案件補 Notion」；"
     "要馬上補就到該排程按 Run now（Chrome 要開著且已連上擴充功能）"
 )
+
+
+def mark_quiet() -> None:
+    """PCC 抓不到（連不上或被擋）且備援沒補到：告訴 workflow 不重跑、不發通知。
+
+    這種狀況由本機 Chrome 排程接手；到中午都沒人抓到，看門狗會提醒。
+    """
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("quiet=true\n")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -303,10 +315,13 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
                 # 查詢區間固定回看 14 天，不代表這 14 天都沒歸檔
                 headline += f"\nNotion 目前最新公告日：{latest.isoformat()}（之前已歸檔的不受影響）"
             headline = f"{headline}\n{CHROME_BACKUP_HINT}"
+            quiet = isinstance(exc, (PccUnreachableError, PccWafBlockedError))
             fb_start = min(resolve_fallback_start(start, latest), end)
             # openfun 只能依公告日逐日查，截止投標模式與長區間不適用
             if use_deadline or (end - fb_start).days > FALLBACK_MAX_DAYS:
                 write_digest(headline, digest_path)
+                if quiet:
+                    mark_quiet()
                 return exit_code
             try:
                 records, notes = await collect_fallback(
@@ -315,6 +330,8 @@ async def run_pcc_archive(args: argparse.Namespace) -> int:
             except Exception as fb_exc:  # noqa: BLE001
                 logger.exception("openfun 備援也失敗")
                 write_digest(f"{headline}\n備援也失敗：{fb_exc}", digest_path)
+                if quiet:
+                    mark_quiet()
                 return exit_code
             fallback_used = True
             range_label = (
