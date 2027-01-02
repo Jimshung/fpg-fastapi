@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <title>標售日報</title>
+<!--__APP_HEAD__-->
 <style>
 :root{
   --bg:#eef2f1; --card:#ffffff; --fg:#17211f; --muted:#5a6b67; --line:#d5dedc;
@@ -33,6 +34,9 @@ header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-cont
 h1{font-size:22px;margin:0}
 .stamp{color:var(--muted);font-size:12px;font-family:var(--num)}
 .stamp .stale{color:var(--urgent);font-weight:700}
+/* 從主畫面開啟時沒有瀏覽器的重新整理鈕，才顯示這顆 */
+#reload{display:none}
+@media (display-mode:standalone){#reload{display:inline-block}}
 .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px;gap:3px}
 .seg button{border:0;background:none;border-radius:6px;padding:6px 14px}
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);font-weight:700}
@@ -264,6 +268,7 @@ body.picking .detail{max-height:calc(100vh - 96px)}
   <header>
     <div><h1>標售日報</h1><div class="stamp" id="stamp"></div></div>
     <div class="grp">
+      <button class="chip" id="reload" type="button">重新整理</button>
       <a class="chip" id="ctlink" href="#/contracts" hidden style="text-decoration:none;color:inherit">合約管理</a>
       <div class="seg" role="group" aria-label="資料來源">
         <button data-src="fpg">台塑標售</button>
@@ -655,6 +660,7 @@ function fillSheet(){
   t.append(cols,head,body);
   $("sheet").replaceChildren(el("h1",null,`標售案件　${rows.length} 案　（${md(taipeiToday())} 列印）`),t);
 }
+$("reload").onclick=()=>location.reload();
 $("pick").onclick=()=>{if(picking){endPick();render()}else startPick()};
 $("pickend").onclick=()=>{endPick();render()};
 $("picknone").onclick=()=>{picked.clear();render()};

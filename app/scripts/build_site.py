@@ -30,6 +30,7 @@ from app.services.notion_archive_service import NotionArchiveService
 from app.services.notion_contract_record import PRICE_PROPERTY, TERMS_PROPERTY
 from app.services.notion_ledger import load_ledger
 from app.services.pcc_notion_archive_service import PccNotionArchiveService
+from app.services.site_app import copy_app_files, load_template
 from app.services.site_crypto import WeakPasswordError, derive_key, encrypt_page
 from app.services.site_files import ATTACH_DAYS, MAX_TOTAL_BYTES, big_notice, write_encrypted
 from app.services.site_data import (
@@ -244,14 +245,15 @@ async def run(args: argparse.Namespace) -> int:
             logger.info("有 %s 個附件太大，已寫入通知檔", notice.count("\n"))
     for record in payload["cases"]:
         record.pop("pid", None)
-    inner = page = render_site(TEMPLATE.read_text(encoding="utf-8"), payload)
+    inner = page = render_site(load_template(TEMPLATE), payload)
     if not args.plain:
         try:
-            page = encrypt_page(page, password, GATE_TEMPLATE.read_text(encoding="utf-8"))
+            page = encrypt_page(page, password, load_template(GATE_TEMPLATE))
         except WeakPasswordError as exc:
             logger.error("%s", exc)
             return 2
     target = write_site(out_dir, page, "" if args.plain else inner)
+    copy_app_files(out_dir)
     # 只記數量，不記案件內容
     logger.info(
         "已產生網頁（%s）：台塑 %s 案、政府變賣 %s 案、%.0f KB",
