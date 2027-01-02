@@ -1,0 +1,64 @@
+name: PCC 補抓通知 (Notion → 公告信、Telegram)
+
+# 雲端抓不到 PCC 時，由使用者電腦的 Chrome 排程把缺案寫進 Notion，再觸發這裡：
+# 寄出還沒寄過的 PCC 公告信，並發一則 Telegram。看門狗以這裡的成功紀錄判斷今天有抓到。
+# repo 是公開的，紀錄不可印出案件內容，telegram_digest.txt 不可上傳。
+on:
+  workflow_dispatch:
+    inputs:
+      checked:
+        description: Chrome 這次查了幾件
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# 與 PCC 歸檔排同一隊，避免同一批案件寄兩次
+concurrency:
+  group: archive-pcc
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: PCC 補抓通知
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+      PCC_NOTION_DATABASE_ID: ${{ secrets.PCC_NOTION_DATABASE_ID }}
+      PCC_MAIL_START_DATE: ${{ vars.PCC_MAIL_START_DATE }}
+      GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+      GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+      MAIL_TO: ${{ secrets.MAIL_TO }}
+      # Settings 啟動需要 FPG 帳密欄位（這裡不登入 FPG）
+      FPG_USERNAME: ${{ secrets.FPG_USERNAME }}
+      FPG_PASSWORD: ${{ secrets.FPG_PASSWORD }}
+      LOGIN_URL: ${{ secrets.LOGIN_URL }}
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: 寄公告信並整理摘要
+        env:
+          CHECKED: ${{ inputs.checked }}
+          BID_CATEGORIES: ${{ vars.BID_CATEGORIES }}  # ⭐ 追蹤品項
+          PCC_KEYWORDS: ${{ vars.PCC_KEYWORDS }}
+        run: python -m app.scripts.run_pcc_notify --checked "$CHECKED"
+
+      - name: 發送 Telegram
+        if: always() && hashFiles('telegram_digest.txt') != ''
+        uses: appleboy/telegram-action@214f06cfa3d3a588c1472116889437e7c6fd29b1 # v1.1.1
+        with:
+          to: ${{ secrets.TELEGRAM_CHAT_ID }}
+          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          disable_web_page_preview: true
+          message_file: telegram_digest.txt

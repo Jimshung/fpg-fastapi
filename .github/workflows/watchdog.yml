@@ -40,11 +40,17 @@ jobs:
           done
           # 名稱必須與 automation.yml 的 job name 一致
           MISSING=""
-          for JOB in "FPG 標售歸檔" "PCC 財物變賣歸檔"; do
-            if ! grep -qxF "$JOB" <<< "$SUCCEEDED"; then
-              MISSING+="・${JOB}"$'\n'
+          if ! grep -qxF "FPG 標售歸檔" <<< "$SUCCEEDED"; then
+            MISSING+="・FPG 標售歸檔"$'\n'
+          fi
+          # PCC：雲端歸檔成功，或本機 Chrome 補抓後的通知成功，都算今天抓到了
+          if ! grep -qxF "PCC 財物變賣歸檔" <<< "$SUCCEEDED"; then
+            CHROME=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=pcc-notify.yml --status success \
+              --created "${SINCE}..${UNTIL}" --limit 1 --json databaseId -q 'length')
+            if [ "$CHROME" = "0" ]; then
+              MISSING+="・PCC 今天還沒抓到（請打開電腦和 Chrome，到 Claude 桌面版執行「PCC 用 Chrome 抓案件補 Notion」）"$'\n'
             fi
-          done
+          fi
           # 投標日曆每小時跑：當天一次都沒成功，截止異動就沒人在看
           OK=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow=bid-calendar.yml --status success \
             --created "${SINCE}..${UNTIL}" --limit 1 --json databaseId -q 'length')
